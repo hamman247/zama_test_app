@@ -1,0 +1,16 @@
+{
+  "name": "cipheryield-zama-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CipherYield — a static, no-backend demo of a confidential yield aggregator built on Zama Confidential Vaults.",
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 4173 --bind 127.0.0.1",
+    "build:vendor": "esbuild src/zama-entry.js --bundle --minify --format=esm --outfile=vendor/zama-bundle.js --alias:node:url=./src/node-url-stub.js --define:process.env.NODE_ENV='\"production\"'"
+  },
+  "devDependencies": {
+    "@zama-fhe/sdk": "3.9.2",
+    "esbuild": "^0.28.2",
+    "viem": "^2.58.14"
+  }
+}

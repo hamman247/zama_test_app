@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CipherYield — Confidential Yield on Zama</title>
+  <meta name="description" content="A confidential yield aggregator demo on Zama Protocol. Deposit, withdraw and move between USDC vaults on Ethereum Sepolia without revealing your amounts." />
+  <meta name="theme-color" content="#05070f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070b16'/%3E%3Cpath d='M32 10 50 18v13c0 11-7.5 18.7-18 23-10.5-4.3-18-12-18-23V18l18-8Z' fill='url(%23g)'/%3E%3Cpath d='M32 23a7 7 0 0 0-7 7v6h14v-6a7 7 0 0 0-7-7Zm-4 9v-2a4 4 0 0 1 8 0v2h-8Z' fill='%23070b16'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6.5v5.3c0 4.8-3.2 8.2-8 10.2-4.8-2-8-5.4-8-10.2V6.5L12 3Z"/><path d="m8.8 12.2 2.2 2.2 4.3-4.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/><path d="M12 14.5v2.2"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.2-1.8"/><path d="M12 14.5v2.2"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h10A2.5 2.5 0 0 1 19 7.5v1H6.5A2.5 2.5 0 0 0 4 11V7.5Z"/><path d="M4 11a2.5 2.5 0 0 1 2.5-2.5H20v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V11Z"/><circle cx="16.5" cy="13.5" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/><path d="m5 14 .6 1.4L7 16l-1.4.6L5 18l-.6-1.4L3 16l1.4-.6L5 14Z"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></symbol>
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M19 5 10 14"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M4 8h13"/><path d="m14 5 3 3-3 3"/><path d="M20 16H7"/><path d="m10 13-3 3 3 3"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="5" ry="2.5"/><path d="M4 7v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V7"/><path d="M4 11v4c0 1.4 2.2 2.5 5 2.5 1 0 2-.1 2.8-.4"/><ellipse cx="16.5" cy="15.5" rx="4.5" ry="2.2"/><path d="M12 15.5v3c0 1.2 2 2.2 4.5 2.2s4.5-1 4.5-2.2v-3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3.5 19h17L12 4Z"/><path d="M12 9v4.5"/><path d="M12 16.5h.01"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m3 3 18 18"/><path d="M10.6 5.7c.5-.1.9-.2 1.4-.2 6 0 9.5 6.5 9.5 6.5a17.4 17.4 0 0 1-3 3.9"/><path d="M6.5 6.9A17 17 0 0 0 2.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4"/><path d="M18 12H9"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 18h4.5a3.5 3.5 0 0 0 0-7h-1a3.5 3.5 0 0 1 0-7H16"/></symbol>
+    <symbol id="i-droplet" viewBox="0 0 24 24"><path d="M12 3.5S5.5 10 5.5 14.2A6.5 6.5 0 0 0 18.5 14.2C18.5 10 12 3.5 12 3.5Z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></symbol>
+  </svg>
+
+  <div class="bg-aurora" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="topbar" data-tour="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#vaults" data-action="nav" data-tab="vaults" aria-label="CipherYield home">
+        <span class="brand-mark"><svg class="icon"><use href="#i-shield"/></svg></span>
+        <span class="brand-text">
+          <span class="brand-name">CipherYield</span>
+          <span class="brand-sub">Confidential vaults · Zama</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary navigation">
+        <button class="nav-tab is-active" data-action="nav" data-tab="vaults">Vaults</button>
+        <button class="nav-tab" data-action="nav" data-tab="move">Move</button>
+        <button class="nav-tab" data-action="nav" data-tab="activity">
+          Activity <span class="nav-badge" id="activity-count"></span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm demo-btn" data-action="toggle-demo" data-tour="demo-button" title="Guided demo with a simulated wallet">
+          <svg class="icon"><use href="#i-play"/></svg>
+          <span id="demo-btn-label">Demo</span>
+        </button>
+        <div class="network-pill" data-tour="network" title="Connected network">
+          <span class="status-dot"></span> Sepolia
+        </div>
+        <div id="wallet-area" class="wallet-area" data-tour="wallet"></div>
+      </div>
+    </div>
+  </header>
+
+  <div id="demo-banner-slot"></div>
+
+  <main id="app" class="app-shell">
+    <!-- ============================== VAULTS ============================== -->
+    <section id="view-vaults" class="view" aria-labelledby="hero-title">
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> CONFIDENTIAL YIELD AGGREGATOR</div>
+          <h1 id="hero-title">Earn yield without <span class="grad-text">revealing your position.</span></h1>
+          <p class="hero-lead">
+            Deposit USDC into curated institutional vaults through Zama's FHEVM.
+            Your amounts, balances and vault moves stay encrypted — even from the validators.
+          </p>
+          <div class="hero-cta">
+            <button class="btn btn-primary btn-lg" data-action="scroll-vaults">
+              Explore vaults <svg class="icon"><use href="#i-arrow-right"/></svg>
+            </button>
+            <button class="btn btn-outline btn-lg" data-action="start-demo-tour">
+              <svg class="icon"><use href="#i-play"/></svg> Watch demo
+            </button>
+          </div>
+          <div class="hero-trust">
+            <span class="trust-item"><svg class="icon"><use href="#i-shield"/></svg> No backend</span>
+            <span class="trust-item"><svg class="icon"><use href="#i-wallet"/></svg> Non-custodial</span>
+            <span class="trust-item"><svg class="icon"><use href="#i-zap"/></svg> Powered by Zama FHEVM</span>
+          </div>
+        </div>
+        <div id="portfolio-card" class="portfolio-card" data-tour="portfolio"></div>
+      </div>
+
+      <div id="stats-row" class="stats-row" aria-label="Protocol stats"></div>
+
+      <section class="section" id="vaults-section" aria-labelledby="vaults-title">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Earn</div>
+            <h2 id="vaults-title">Curated USDC vaults</h2>
+            <p>Institutional strategies, all settling through one private four-vault router group.</p>
+          </div>
+          <div class="section-tools">
+            <span class="updated-at" id="updated-at"></span>
+            <button class="btn btn-ghost btn-sm" data-action="refresh-all">
+              <svg class="icon"><use href="#i-refresh"/></svg> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="privacy-banner">
+          <span class="privacy-banner-icon"><svg class="icon"><use href="#i-route"/></svg></span>
+          <div>
+            <strong>Router-private by default.</strong>
+            Every deposit and withdrawal is sent through the same four-vault group. The router gives the vaults you
+            didn't pick an encrypted zero, so observers can't tell which strategy you chose.
+          </div>
+        </div>
+
+        <div id="vault-grid" class="vault-grid" data-tour="vault-grid"></div>
+      </section>
+
+      <section class="section how-section" aria-labelledby="how-title">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">How it works</div>
+            <h2 id="how-title">Public where it has to be. Private everywhere else.</h2>
+            <p>Zama's FHEVM computes directly on encrypted values, so your position stays yours.</p>
+          </div>
+        </div>
+        <div class="how-grid">
+          <article class="how-card">
+            <span class="how-icon how-icon-violet"><svg class="icon"><use href="#i-droplet"/></svg></span>
+            <h3>1. Shield</h3>
+            <p>Wrap public USDC into confidential <strong>cUSDC</strong>. The shielded amount is public once; your balance is encrypted from then on.</p>
+          </article>
+          <article class="how-card">
+            <span class="how-icon how-icon-cyan"><svg class="icon"><use href="#i-layers"/></svg></span>
+            <h3>2. Deposit privately</h3>
+            <p>Depositing cUSDC keeps the amount encrypted end-to-end. Your join lands in a batch alongside other users.</p>
+          </article>
+          <article class="how-card">
+            <span class="how-icon how-icon-emerald"><svg class="icon"><use href="#i-coins"/></svg></span>
+            <h3>3. Earn in confidence</h3>
+            <p>Your confidential vault shares accrue yield. Only you can decrypt your balance with a wallet signature.</p>
+          </article>
+          <article class="how-card">
+            <span class="how-icon how-icon-amber"><svg class="icon"><use href="#i-move"/></svg></span>
+            <h3>4. Move &amp; withdraw</h3>
+            <p>Redeem through a confidential batch, then deposit the cUSDC into another vault or unshield only when you need public USDC.</p>
+          </article>
+        </div>
+        <div class="privacy-matrix card">
+          <div class="privacy-matrix-head">
+            <div>
+              <div class="section-kicker">Privacy boundary</div>
+              <h3>What is public and what is encrypted</h3>
+            </div>
+            <span class="pill pill-private"><svg class="icon"><use href="#i-lock"/></svg> FHEVM</span>
+          </div>
+          <div class="privacy-cols">
+            <div class="privacy-col">
+              <h4><svg class="icon"><use href="#i-globe"/></svg> Public on-chain</h4>
+              <ul>
+                <li>Wallet address and transaction timing</li>
+                <li>Shield and unshield amounts</li>
+                <li>That you joined a batch (not how much)</li>
+                <li>Vault TVL and aggregate batch totals</li>
+              </ul>
+            </div>
+            <div class="privacy-col privacy-col-encrypted">
+              <h4><svg class="icon"><use href="#i-lock"/></svg> Encrypted with FHE</h4>
+              <ul>
+                <li>Your cUSDC balance and transfers</li>
+                <li>Deposit and withdrawal amounts</li>
+                <li>Your vault share balance</li>
+                <li>Which vault you picked in a group join</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============================== MOVE ============================== -->
+    <section id="view-move" class="view hidden" aria-labelledby="move-title">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE REBALANCING</div>
+          <h1 id="move-title">Move between vaults, <span class="grad-text">without touching your wallet.</span></h1>
+          <p class="page-lead">Redeem confidentially, keep the proceeds as cUSDC, and deposit straight into your next vault. No unshield, no public withdrawal amount.</p>
+        </div>
+      </div>
+
+      <div class="move-layout">
+        <div class="card move-card" id="move-form-card" data-tour="move-card"></div>
+        <aside class="move-side">
+          <div class="card steps-card">
+            <div class="section-kicker">Three private steps</div>
+            <h3>How a confidential move works</h3>
+            <ol class="mini-steps">
+              <li>
+                <span class="mini-step-num">1</span>
+                <div><strong>Queue a withdrawal</strong><p>Redeem shares from the source vault through a confidential withdrawal batch. Your amount stays encrypted.</p></div>
+              </li>
+              <li>
+                <span class="mini-step-num">2</span>
+                <div><strong>Claim cUSDC</strong><p>When the batch settles, claim your confidential cUSDC. Keep it shielded — do not unshield.</p></div>
+              </li>
+              <li>
+                <span class="mini-step-num">3</span>
+                <div><strong>Deposit into the destination</strong><p>Deposit that cUSDC into the new vault through the same four-vault router group. Your move stays private.</p></div>
+              </li>
+            </ol>
+          </div>
+          <div class="card note-card">
+            <span class="note-icon"><svg class="icon"><use href="#i-info"/></svg></span>
+            <div>
+              <strong>Same-day timing</strong>
+              <p>On Sepolia, batches have a minimum age of about 58 minutes and keepers settle them. If a batch is slow, you can dispatch, settle and claim it yourself from Activity.</p>
+            </div>
+          </div>
+          <div class="card note-card note-card-violet">
+            <span class="note-icon"><svg class="icon"><use href="#i-shield"/></svg></span>
+            <div>
+              <strong>What stays private</strong>
+              <p>The redeemed amount, the cUSDC deposit amount and your destination vault are all hidden inside encrypted legs. Only the fact that you joined batches is visible.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <section class="section" id="pending-moves-section" aria-labelledby="pending-moves-title">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">In progress</div>
+            <h2 id="pending-moves-title">Moves waiting to be finished</h2>
+            <p>After a withdrawal batch settles, claim your cUSDC and continue the move into the destination vault.</p>
+          </div>
+        </div>
+        <div id="pending-moves"></div>
+      </section>
+    </section>
+
+    <!-- ============================== ACTIVITY ============================== -->
+    <section id="view-activity" class="view hidden" aria-labelledby="activity-title">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-dot"></span> BATCHES &amp; SETTLEMENT</div>
+          <h1 id="activity-title">Activity</h1>
+          <p class="page-lead">Deposits and confidential withdrawals settle in batches. Follow every step here — your batch history is stored locally in this browser.</p>
+        </div>
+        <div class="page-head-actions">
+          <button class="btn btn-ghost btn-sm" data-action="refresh-all">
+            <svg class="icon"><use href="#i-refresh"/></svg> Refresh status
+          </button>
+        </div>
+      </div>
+
+      <div class="card lifecycle-card" data-tour="lifecycle">
+        <div class="lifecycle-head">
+          <div>
+            <div class="section-kicker">Batch lifecycle</div>
+            <h3>Queued is not invested yet</h3>
+          </div>
+          <span class="pill pill-info"><svg class="icon"><use href="#i-clock"/></svg> Keeper-friendly</span>
+        </div>
+        <div class="lifecycle-track">
+          <div class="lifecycle-step">
+            <span class="lifecycle-num">1</span>
+            <div><strong>Queued</strong><p>Your encrypted amount joined the open batch. Cancel any time before dispatch.</p></div>
+          </div>
+          <div class="lifecycle-arrow"><svg class="icon"><use href="#i-chevron-right"/></svg></div>
+          <div class="lifecycle-step">
+            <span class="lifecycle-num">2</span>
+            <div><strong>Processing</strong><p>Anyone can dispatch the batch after its minimum age. The aggregate is settled with the vault.</p></div>
+          </div>
+          <div class="lifecycle-arrow"><svg class="icon"><use href="#i-chevron-right"/></svg></div>
+          <div class="lifecycle-step">
+            <span class="lifecycle-num">3</span>
+            <div><strong>Ready</strong><p>The batch settled at one exchange rate. Claim your shares or cUSDC.</p></div>
+          </div>
+          <div class="lifecycle-arrow"><svg class="icon"><use href="#i-chevron-right"/></svg></div>
+          <div class="lifecycle-step">
+            <span class="lifecycle-num">4</span>
+            <div><strong>Claimed</strong><p>Shares or cUSDC land in your wallet. Keepers usually claim for you.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="activity-toolbar">
+        <div class="filter-group" role="tablist" aria-label="Filter activity">
+          <button class="filter-btn is-active" data-action="filter-activity" data-filter="all">All</button>
+          <button class="filter-btn" data-action="filter-activity" data-filter="active">In progress</button>
+          <button class="filter-btn" data-action="filter-activity" data-filter="done">Completed</button>
+        </div>
+        <div class="activity-summary" id="activity-summary"></div>
+      </div>
+
+      <div id="activity-list" class="activity-list" data-tour="activity-list"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark brand-mark-sm"><svg class="icon"><use href="#i-shield"/></svg></span>
+        <div>
+          <strong>CipherYield</strong>
+          <p>A reference yield aggregator showing how to integrate Zama Confidential Vaults.</p>
+        </div>
+      </div>
+      <div class="footer-meta">
+        <div class="contract-line">
+          <span class="mono-label">Sepolia</span>
+          <button class="address-chip" data-action="copy" data-copy="0x7c5BF43B851c1dff1a4feE8dB225b87f2C223639" title="Copy cUSDC address">
+            cUSDC <span class="mono">0x7c5B…3639</span> <svg class="icon"><use href="#i-copy"/></svg>
+          </button>
+          <button class="address-chip" data-action="copy" data-copy="0xD5BBFF95F3401aeC3B111664F6b72EdAe73814e8" title="Copy router address">
+            Router <span class="mono">0xD5BB…14e8</span> <svg class="icon"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+        <div class="footer-links">
+          <a href="https://docs.zama.org/protocol" target="_blank" rel="noreferrer">Zama docs <svg class="icon"><use href="#i-external"/></svg></a>
+          <a href="https://docs.zama.org/protocol/confidential-vault" target="_blank" rel="noreferrer">Confidential Vaults <svg class="icon"><use href="#i-external"/></svg></a>
+          <a href="https://eth-sepolia.blockscout.com" target="_blank" rel="noreferrer">Sepolia explorer <svg class="icon"><use href="#i-external"/></svg></a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+  <div id="tour-root"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
