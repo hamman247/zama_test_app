@@ -33,7 +33,7 @@ import {
 const CHAIN_ID = 11155111;
 const CHAIN_ID_HEX = "0xaa36a7";
 const RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
-const EXPLORER = "https://eth-sepolia.blockscout.com";
+const EXPLORER = "https://sepolia.etherscan.io";
 const MIN_BATCH_FALLBACK_SEC = 3480;
 const DEMO_ADDRESS = "0x7a3f9c2e5b1d4e8a6f0c3d9b2a1e7c4f8b6d5e20";
 const DEMO_STORAGE_KEY = "cy_demo_v1";
@@ -817,7 +817,7 @@ const state = {
   modal: null,
   moveForm: { fromVaultId: "hy", toVaultId: "prime", amount: "" },
   tour: null,
-  replay: null,
+  playthrough: null,
   elapsedTimer: null,
   workingStartedAt: null,
   tourPositionTimer: null,
@@ -942,60 +942,51 @@ function resetDemoState() {
 }
 
 /* ==========================================================================
-   Real Sepolia run replay (compressed simulated real-time)
+   Real Sepolia run playthrough (step-by-step, hidden until requested)
    ========================================================================== */
 
-const REPLAY_SPEED = 120; // 1 real second = 120 simulated seconds (2 minutes)
-const REPLAY_MIN_GAP_MS = 620;
-const REPLAY_START_DELAY_MS = 500;
-
-function buildReplayTimeline() {
-  const events = [];
-  for (const sid of ["A", "B"]) {
-    const scenario = REAL_RUN.scenarios[sid];
-    scenario.steps.forEach((step, idx) => {
-      step._key = `${sid}-${idx}`;
-      step._scenario = sid;
-      step._atMs = Date.parse(step.at);
-      events.push(step);
-    });
-  }
-  events.sort((a, b) => a._atMs - b._atMs || (a._scenario === "A" ? -1 : 1));
-  const startMs = Date.parse(REAL_RUN.startedAt);
-  let prev = -REPLAY_MIN_GAP_MS;
-  events.forEach((ev, index) => {
-    ev._index = index;
-    const raw = Math.max(0, (ev._atMs - startMs) / REPLAY_SPEED);
-    const scheduled = Math.max(raw, prev + REPLAY_MIN_GAP_MS);
-    ev._offset = Math.round(scheduled + REPLAY_START_DELAY_MS);
-    prev = scheduled;
-  });
-  return events;
+function freshPlaythroughState() {
+  return { open: false, scenario: "A", indices: { A: 0, B: 0 } };
 }
 
-const REAL_RUN_TIMELINE = buildReplayTimeline();
-const REAL_RUN_START_MS = Date.parse(REAL_RUN.startedAt);
-const REAL_RUN_END_MS = Date.parse(REAL_RUN.completedAt);
-const REAL_RUN_TOTAL_MS = REAL_RUN_TIMELINE.length
-  ? REAL_RUN_TIMELINE[REAL_RUN_TIMELINE.length - 1]._offset
-  : 0;
+function ensurePlaythrough() {
+  if (!state.playthrough) state.playthrough = freshPlaythroughState();
+  return state.playthrough;
+}
 
-function freshReplayState() {
-  return {
-    active: false,
-    playing: false,
-    complete: false,
-    startedAt: 0,
-    baseElapsed: 0,
-    elapsed: 0,
-    eventCount: -1,
-    timer: null,
-    balances: {
-      usdc: 0n,
-      cUsdc: 0n,
-      shares: { hy: 0n, prime: 0n, rwa: 0n, yield: 0n },
-    },
-  };
+function openPlaythrough() {
+  const p = ensurePlaythrough();
+  p.open = true;
+  renderPlaythrough();
+  requestAnimationFrame(() => {
+    const slot = $("#playthrough-slot");
+    if (!slot || slot.classList.contains("hidden")) return;
+    const topbar = $(".topbar");
+    const offset = (topbar?.getBoundingClientRect().height || 0) + 14;
+    const top = window.scrollY + slot.getBoundingClientRect().top - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  });
+}
+
+function closePlaythrough() {
+  if (state.playthrough) state.playthrough.open = false;
+  renderPlaythrough();
+}
+
+function selectPlaythroughScenario(sid) {
+  if (!REAL_RUN.scenarios[sid]) return;
+  const p = ensurePlaythrough();
+  p.scenario = sid;
+  renderPlaythrough();
+}
+
+function stepPlaythrough(delta) {
+  const p = state.playthrough;
+  if (!p || !p.open) return;
+  const steps = REAL_RUN.scenarios[p.scenario].steps;
+  const current = p.indices[p.scenario] || 0;
+  p.indices[p.scenario] = Math.min(steps.length - 1, Math.max(0, current + delta));
+  renderPlaythrough();
 }
 
 function applyReplayEffect(balances, effect) {
@@ -1009,127 +1000,21 @@ function applyReplayEffect(balances, effect) {
   }
 }
 
-function stopReplayTimer() {
-  if (state.replay?.timer) {
-    clearInterval(state.replay.timer);
-    state.replay.timer = null;
+function scenarioBalances(sid, index) {
+  const balances = {
+    usdc: 0n,
+    cUsdc: 0n,
+    shares: { hy: 0n, prime: 0n, rwa: 0n, yield: 0n },
+  };
+  const steps = REAL_RUN.scenarios[sid].steps;
+  for (let i = 0; i <= index && i < steps.length; i++) {
+    applyReplayEffect(balances, steps[i].effect);
   }
-}
-
-function startReplayTimer() {
-  stopReplayTimer();
-  if (!state.replay) return;
-  state.replay.timer = setInterval(replayTick, 100);
-}
-
-function startReplay({ autoplay = true } = {}) {
-  stopReplayTimer();
-  const r = freshReplayState();
-  r.active = true;
-  r.playing = autoplay;
-  r.startedAt = performance.now();
-  state.replay = r;
-  renderRealRun();
-  updateRealRunUI(true);
-  if (autoplay) startReplayTimer();
-}
-
-function stopReplay() {
-  stopReplayTimer();
-  if (state.replay) {
-    state.replay.playing = false;
-    state.replay.active = false;
-  }
-}
-
-function pauseReplay() {
-  const r = state.replay;
-  if (!r || !r.active || !r.playing) return;
-  r.baseElapsed += performance.now() - r.startedAt;
-  r.elapsed = r.baseElapsed;
-  r.playing = false;
-  stopReplayTimer();
-  updateRealRunUI(true);
-}
-
-function resumeReplay() {
-  const r = state.replay;
-  if (!r || !r.active) return;
-  if (r.complete) {
-    startReplay();
-    return;
-  }
-  r.playing = true;
-  r.startedAt = performance.now();
-  startReplayTimer();
-  updateRealRunUI(true);
-}
-
-function toggleReplay() {
-  if (!state.replay) return;
-  if (state.replay.playing) pauseReplay();
-  else resumeReplay();
-}
-
-function finishReplay() {
-  const r = state.replay;
-  if (!r || !r.active) return;
-  stopReplayTimer();
-  while (r.eventCount + 1 < REAL_RUN_TIMELINE.length) {
-    r.eventCount += 1;
-    applyReplayEffect(r.balances, REAL_RUN_TIMELINE[r.eventCount].effect);
-  }
-  r.baseElapsed = REAL_RUN_TOTAL_MS;
-  r.elapsed = REAL_RUN_TOTAL_MS;
-  r.playing = false;
-  r.complete = true;
-  updateRealRunUI(true);
-}
-
-function replayTick() {
-  const r = state.replay;
-  if (!r || !r.active || !r.playing) return;
-  const elapsed = r.baseElapsed + (performance.now() - r.startedAt);
-  r.elapsed = elapsed;
-  let changed = false;
-  while (
-    r.eventCount + 1 < REAL_RUN_TIMELINE.length &&
-    REAL_RUN_TIMELINE[r.eventCount + 1]._offset <= elapsed
-  ) {
-    r.eventCount += 1;
-    applyReplayEffect(r.balances, REAL_RUN_TIMELINE[r.eventCount].effect);
-    changed = true;
-  }
-  if (r.eventCount >= REAL_RUN_TIMELINE.length - 1) {
-    r.playing = false;
-    r.complete = true;
-    r.elapsed = REAL_RUN_TOTAL_MS;
-    stopReplayTimer();
-    updateRealRunUI(true);
-    return;
-  }
-  updateRealRunUI(changed);
+  return balances;
 }
 
 function replayClock(ms) {
   return `${new Date(ms).toISOString().slice(11, 16)} UTC`;
-}
-
-function replaySimMs(r) {
-  const elapsed = Math.max(0, r.elapsed || 0);
-  const timeline = REAL_RUN_TIMELINE;
-  if (!timeline.length) return REAL_RUN_START_MS;
-  for (let i = 0; i < timeline.length; i++) {
-    const ev = timeline[i];
-    if (elapsed > ev._offset) continue;
-    const prevAt = i === 0 ? REAL_RUN_START_MS : timeline[i - 1]._atMs;
-    const prevOffset = i === 0 ? 0 : timeline[i - 1]._offset;
-    const span = ev._offset - prevOffset;
-    if (span <= 0) return ev._atMs;
-    const ratio = (elapsed - prevOffset) / span;
-    return prevAt + ratio * (ev._atMs - prevAt);
-  }
-  return REAL_RUN_END_MS;
 }
 
 function replayTxLink(hash, label) {
@@ -1143,184 +1028,147 @@ function replayLedgerChip(label, value, unit) {
   </div>`;
 }
 
-function renderRealRun() {
-  const slot = $("#real-run-slot");
+function playthroughTab(sid, activeSid) {
+  const sc = REAL_RUN.scenarios[sid];
+  const active = sid === activeSid;
+  return `<button class="playthrough-tab${active ? " is-active" : ""}" type="button" role="tab" aria-selected="${active}" data-action="playthrough-scenario" data-scenario="${sid}">
+    <span class="playthrough-tab-title">${escapeHtml(sc.title)}</span>
+    <span class="playthrough-tab-sub">Scenario ${sid} · ${sc.steps.length} steps · ${sid === "A" ? "100" : "150"} USDC</span>
+  </button>`;
+}
+
+function renderPlaythrough() {
+  const slot = $("#playthrough-slot");
   if (!slot) return;
-  if (!state.demo || !state.replay) {
+  const p = state.playthrough;
+  if (!p || !p.open) {
     slot.innerHTML = "";
     slot.classList.add("hidden");
     return;
   }
   slot.classList.remove("hidden");
-  const scenariosHtml = ["A", "B"]
-    .map((sid) => {
-      const sc = REAL_RUN.scenarios[sid];
-      const fromV = VAULT_MAP[sc.vaultId];
-      const toV = sc.toVaultId ? VAULT_MAP[sc.toVaultId] : null;
-      const stepsHtml = sc.steps
-        .map((step) => {
-          const extraLinks = (step.extra || [])
-            .map((e) => replayTxLink(e.hash, e.label))
-            .join("");
-          return `
-            <li class="real-step" data-replay-step="${escapeHtml(step._key)}">
-              <span class="real-step-marker" data-replay-marker data-state="upcoming">${icon("clock")}</span>
-              <div class="real-step-body">
-                <div class="real-step-head">
-                  <span class="real-step-kind kind-${escapeHtml(step.kind)}">${escapeHtml(step.label)}</span>
-                  <span class="real-step-title">${escapeHtml(step.title)}</span>
-                  <span class="real-step-time" title="${escapeHtml(step.at)}">${escapeHtml(replayClock(step._atMs))}</span>
-                </div>
-                <div class="real-step-detail">${escapeHtml(step.detail)}</div>
-                <div class="real-step-links">
-                  ${replayTxLink(step.tx, "View tx")}
-                  ${extraLinks}
-                </div>
-              </div>
-            </li>`;
-        })
-        .join("");
-      return `
-        <article class="real-scenario" data-replay-scenario="${sid}">
-          <div class="real-scenario-head">
-            <div>
-              <div class="section-kicker">Scenario ${sid} · ${sid === "A" ? "deposit & withdraw" : "deposit, move & withdraw"}</div>
-              <h3>${escapeHtml(sc.title)}</h3>
-              <p>${escapeHtml(sc.subtitle)}</p>
-            </div>
-            <span class="pill pill-private real-scenario-tag">${icon("layers")} ${escapeHtml(fromV?.shortName || sc.vaultId)}${toV ? ` → ${escapeHtml(toV.shortName)}` : ""}</span>
+
+  const sid = p.scenario === "B" ? "B" : "A";
+  const sc = REAL_RUN.scenarios[sid];
+  const steps = sc.steps;
+  const count = steps.length;
+  const index = Math.min(count - 1, Math.max(0, p.indices[sid] || 0));
+  p.indices[sid] = index;
+  const step = steps[index];
+  const atMs = Date.parse(step.at);
+  const isFirst = index === 0;
+  const isLast = index === count - 1;
+  const nextStep = isLast ? null : steps[index + 1];
+  const progress = ((index + 1) / count) * 100;
+  const balances = scenarioBalances(sid, index);
+  const fromVault = VAULT_MAP[sc.vaultId];
+  const toVault = sc.toVaultId ? VAULT_MAP[sc.toVaultId] : null;
+
+  const tabs = ["A", "B"].map((id) => playthroughTab(id, sid)).join("");
+
+  const timeline = steps
+    .map((s, i) => {
+      const stateClass = i < index ? "is-done" : i === index ? "is-active" : "is-upcoming";
+      const markerState = i < index ? "done" : i === index ? "active" : "upcoming";
+      const markerIcon = i < index ? icon("check") : i === index ? icon("zap") : icon("clock");
+      return `<li class="real-step ${stateClass}" data-playthrough-step="${i}">
+        <span class="real-step-marker" data-state="${markerState}">${markerIcon}</span>
+        <div class="real-step-body">
+          <div class="real-step-head">
+            <span class="real-step-kind kind-${escapeHtml(s.kind)}">${escapeHtml(s.label)}</span>
+            <span class="real-step-title">${escapeHtml(s.title)}</span>
           </div>
-          <ol class="real-run-steps" data-replay-steps="${sid}">
-            ${stepsHtml}
-          </ol>
-        </article>`;
+          <div class="real-step-detail">${escapeHtml(replayClock(Date.parse(s.at)))} · block ${escapeHtml(s.block)}</div>
+        </div>
+      </li>`;
     })
     .join("");
 
+  const extraLinks = (step.extra || [])
+    .map((extra) => replayTxLink(extra.hash, extra.label))
+    .join("");
+
   slot.innerHTML = `
-    <section class="real-run" aria-labelledby="real-run-title" data-replay-root>
+    <section class="real-run playthrough" aria-labelledby="playthrough-title" data-playthrough-root>
       <div class="real-run-card">
         <div class="real-run-head">
           <div class="real-run-head-copy">
-            <div class="eyebrow"><span class="eyebrow-dot"></span> REAL SEPOLIA RUN · DEMO REPLAY</div>
-            <h2 id="real-run-title">Two real scenarios, replayed as if live</h2>
-            <p>Executed on Ethereum Sepolia with wallet <a class="inline-link" href="${escapeHtml(`${EXPLORER}/address/${REAL_RUN.wallet}`)}" target="_blank" rel="noreferrer">${escapeHtml(shortAddr(REAL_RUN.wallet))} ${icon("external")}</a>. The demo replays the actual run in compressed time (1s ≈ 2 simulated minutes), and every step opens the real transaction of the same type on Sepolia.</p>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> REAL SEPOLIA RUN · STEP-BY-STEP</div>
+            <h2 id="playthrough-title">Transaction playthrough</h2>
+            <p>
+              Two real scenarios executed on Ethereum Sepolia with wallet
+              <a class="inline-link" href="${escapeHtml(`${EXPLORER}/address/${REAL_RUN.wallet}`)}" target="_blank" rel="noreferrer">${escapeHtml(shortAddr(REAL_RUN.wallet))} ${icon("external")}</a>
+              on 2026-12-18 (01:56–04:25 UTC). Choose a scenario, then use <strong>Back</strong> and <strong>Next</strong> to inspect every transaction on Etherscan.
+            </p>
           </div>
-          <div class="real-run-controls">
-            <div class="real-run-status-row">
-              <span class="pill pill-info" data-replay-status>${icon("play")} Starting</span>
-              <span class="real-run-clock" data-replay-clock>Sim clock --:-- UTC</span>
-            </div>
-            <div class="real-run-buttons">
-              <button class="btn btn-primary btn-sm" type="button" data-action="replay-toggle" data-replay-toggle>${icon("pause")} Pause</button>
-              <button class="btn btn-outline btn-sm" type="button" data-action="replay-restart">${icon("refresh")} Restart</button>
-              <button class="btn btn-ghost btn-sm" type="button" data-action="replay-finish" data-replay-finish>${icon("arrow-right")} Skip to end</button>
-            </div>
-            <div class="real-run-progress" aria-hidden="true"><span data-replay-progress></span></div>
-            <div class="real-run-next" data-replay-next>Preparing replay…</div>
+          <div class="playthrough-head-actions">
+            <span class="pill pill-info">${icon("layers")} ${count} real transactions</span>
+            <button class="btn btn-ghost btn-sm" type="button" data-action="close-playthrough">${icon("x")} Close</button>
           </div>
         </div>
-        <div class="real-run-ledger" data-replay-ledger></div>
-        <div class="real-run-scenarios">${scenariosHtml}</div>
+
+        <div class="playthrough-tabs" role="tablist" aria-label="Choose a real Sepolia scenario">
+          ${tabs}
+        </div>
+
+        <div class="real-run-ledger">
+          <div class="real-ledger-label">${icon("wallet")} Scenario ledger <span>· after selected step</span></div>
+          <div class="real-ledger-items">
+            ${replayLedgerChip("Public USDC", balances.usdc, "USDC")}
+            ${replayLedgerChip("Confidential cUSDC", balances.cUsdc, "cUSDC")}
+            ${replayLedgerChip("Steakhouse High Yield", balances.shares.hy, "hy shares")}
+            ${replayLedgerChip("Steakhouse Prime", balances.shares.prime, "prime shares")}
+            ${replayLedgerChip("RockawayX RWA", balances.shares.rwa, "rwa shares")}
+          </div>
+        </div>
+
+        <div class="playthrough-stage">
+          <article class="playthrough-current" aria-live="polite">
+            <div class="playthrough-current-top">
+              <span class="real-step-kind kind-${escapeHtml(step.kind)}">${escapeHtml(step.label)}</span>
+              <span class="playthrough-counter">Step ${index + 1} of ${count}</span>
+            </div>
+            <h3>${escapeHtml(step.title)}</h3>
+            <p class="playthrough-detail">${escapeHtml(step.detail)}</p>
+            <div class="playthrough-meta">
+              <span>${icon("clock")} ${escapeHtml(replayClock(atMs))}</span>
+              <span>${icon("layers")} Block ${escapeHtml(step.block)}</span>
+              <span class="pill pill-private">${icon("route")} ${escapeHtml(fromVault?.shortName || sc.vaultId)}${toVault ? ` → ${escapeHtml(toVault.shortName)}` : ""}</span>
+            </div>
+            <div class="real-step-links">
+              ${replayTxLink(step.tx, "View transaction")}
+              ${extraLinks}
+            </div>
+            <div class="playthrough-progress-row">
+              <div class="real-run-progress" aria-hidden="true"><span style="width:${progress.toFixed(2)}%"></span></div>
+              <span class="playthrough-progress-label">${index + 1} / ${count}</span>
+            </div>
+            <div class="playthrough-nav">
+              <button class="btn btn-outline btn-sm" type="button" data-action="playthrough-prev"${isFirst ? " disabled" : ""}>${icon("arrow-left")} Back</button>
+              <span class="playthrough-hint">${isLast ? `${icon("check")} Final transaction` : `Next: ${escapeHtml(nextStep.title)}`}</span>
+              <button class="btn btn-primary btn-sm" type="button" data-action="playthrough-next"${isLast ? " disabled" : ""}>Next ${icon("arrow-right")}</button>
+            </div>
+          </article>
+
+          <aside class="playthrough-timeline">
+            <div class="playthrough-timeline-head">
+              <span>Scenario ${sid} timeline</span>
+              <span>${count} steps</span>
+            </div>
+            <ol class="real-run-steps" data-playthrough-list>${timeline}</ol>
+          </aside>
+        </div>
       </div>
     </section>`;
-  updateRealRunUI(true);
-}
 
-function updateRealRunUI(changed = false) {
-  const root = document.querySelector("[data-replay-root]");
-  const r = state.replay;
-  if (!root || !r) return;
-
-  const done = new Set();
-  for (let i = 0; i <= r.eventCount; i++) done.add(REAL_RUN_TIMELINE[i]._key);
-  const activeKey =
-    r.complete || r.eventCount < 0 ? null : REAL_RUN_TIMELINE[r.eventCount]._key;
-
-  root.querySelectorAll("[data-replay-step]").forEach((el) => {
-    const key = el.dataset.replayStep;
-    const isDone = done.has(key);
-    const isActive = key === activeKey;
-    el.classList.toggle("is-done", isDone);
-    el.classList.toggle("is-active", isActive);
-    el.classList.toggle("is-upcoming", !isDone && !isActive);
-    const marker = el.querySelector("[data-replay-marker]");
-    if (marker) {
-      const st = isDone ? "done" : isActive ? "active" : "upcoming";
-      if (marker.dataset.state !== st) {
-        marker.dataset.state = st;
-        marker.innerHTML = isDone ? icon("check") : isActive ? icon("zap") : icon("clock");
-      }
-    }
-  });
-
-  const status = root.querySelector("[data-replay-status]");
-  if (status) {
-    status.className = `pill ${r.complete ? "pill-success" : r.playing ? "pill-info" : "pill-pending"}`;
-    status.innerHTML = r.complete
-      ? `${icon("check")} Replay complete`
-      : r.playing
-        ? `${icon("play")} Replaying`
-        : `${icon("pause")} Paused`;
-  }
-  const toggle = root.querySelector("[data-replay-toggle]");
-  if (toggle) {
-    toggle.innerHTML = r.complete
-      ? `${icon("play")} Replay again`
-      : r.playing
-        ? `${icon("pause")} Pause`
-        : `${icon("play")} Resume`;
-  }
-  const finishBtn = root.querySelector("[data-replay-finish]");
-  if (finishBtn) finishBtn.disabled = r.complete;
-
-  const simMs = replaySimMs(r);
-  const clock = root.querySelector("[data-replay-clock]");
-  if (clock) clock.textContent = `Sim clock ${replayClock(simMs)}`;
-  const progress = root.querySelector("[data-replay-progress]");
-  const pct = REAL_RUN_TOTAL_MS > 0 ? Math.min(100, Math.max(0, (r.elapsed / REAL_RUN_TOTAL_MS) * 100)) : 0;
-  if (progress) progress.style.width = `${pct.toFixed(2)}%`;
-
-  const nextEl = root.querySelector("[data-replay-next]");
-  if (nextEl) {
-    if (r.complete) {
-      nextEl.innerHTML = `${icon("check")} Run complete — both scenarios returned <strong>250 USDC</strong> to the public wallet.`;
-    } else if (r.eventCount < 0) {
-      nextEl.textContent = "Starting replay of the real Sepolia run…";
-    } else {
-      const nextEv = REAL_RUN_TIMELINE[r.eventCount + 1];
-      if (nextEv) {
-        const mins = Math.max(0, Math.round((nextEv._atMs - simMs) / 60000));
-        const waitText = mins >= 1 ? `in ~${mins}m simulated` : "next";
-        nextEl.innerHTML = `Next: <strong>${escapeHtml(nextEv.title)}</strong> · ${waitText}`;
-      } else {
-        nextEl.textContent = "Finalizing replay…";
-      }
-    }
-  }
-
-  const ledger = root.querySelector("[data-replay-ledger]");
-  if (ledger && (changed || !ledger.dataset.ready)) {
-    ledger.dataset.ready = "1";
-    ledger.innerHTML = `
-      <div class="real-ledger-label">${icon("wallet")} Simulated replay ledger <span>· starts at 0, mirrors the real wallet</span></div>
-      <div class="real-ledger-items">
-        ${replayLedgerChip("Public USDC", r.balances.usdc, "USDC")}
-        ${replayLedgerChip("Confidential cUSDC", r.balances.cUsdc, "cUSDC")}
-        ${replayLedgerChip("Steakhouse High Yield", r.balances.shares.hy, "hy shares")}
-        ${replayLedgerChip("Steakhouse Prime", r.balances.shares.prime, "prime shares")}
-        ${replayLedgerChip("RockawayX RWA", r.balances.shares.rwa, "rwa shares")}
-      </div>`;
-  }
-
-  if (changed) {
-    root.querySelectorAll(".real-run-steps").forEach((list) => {
-      const activeEl = list.querySelector(".real-step.is-active");
-      if (!activeEl) return;
+  const list = slot.querySelector("[data-playthrough-list]");
+  const active = list?.querySelector(".real-step.is-active");
+  if (list && active) {
+    requestAnimationFrame(() => {
       const listRect = list.getBoundingClientRect();
-      const activeRect = activeEl.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
       const target =
-        list.scrollTop + (activeRect.top - listRect.top) - list.clientHeight / 2 + activeEl.offsetHeight / 2;
+        list.scrollTop + (activeRect.top - listRect.top) - list.clientHeight / 2 + active.offsetHeight / 2;
       list.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
     });
   }
@@ -3467,8 +3315,9 @@ function renderDemoBanner() {
     <div class="demo-banner" role="status">
       <div class="demo-banner-inner">
         <span class="demo-pill">DEMO MODE</span>
-        <span class="demo-banner-text">Exploring with a simulated wallet — sandbox batches plus a replay of two real Sepolia scenarios, with every step linked to its real transaction. No signatures needed.</span>
+        <span class="demo-banner-text">Exploring with a simulated wallet — sandbox batches plus a step-by-step playthrough of two real Sepolia scenarios. Open <strong>Playthrough</strong> for the on-chain proof. No signatures needed.</span>
         <div class="demo-banner-actions">
+          <button class="demo-banner-btn" type="button" data-action="open-playthrough">Playthrough</button>
           <button class="demo-banner-btn" type="button" data-action="start-demo-tour">Guided tour</button>
           <button class="demo-banner-btn" type="button" data-action="reset-demo">Reset demo</button>
           <button class="demo-banner-btn" type="button" data-action="toggle-demo">Exit demo</button>
@@ -4283,16 +4132,16 @@ function enterDemo() {
   state.lastUpdated = Date.now();
   state.metaLoaded = true;
   state.metaError = null;
+  state.playthrough = freshPlaythroughState();
   renderModal();
   renderAll();
-  startReplay();
+  renderPlaythrough();
   toast("Demo mode enabled. Explore every flow with simulated funds and batches.", "info");
 }
 
 function exitDemo() {
   if (state.tour) exitTour();
-  stopReplay();
-  state.replay = null;
+  state.playthrough = null;
   state.demo = false;
   state.wallet.address = null;
   state.wallet.chainId = null;
@@ -4305,7 +4154,7 @@ function exitDemo() {
   state.moveForm.error = null;
   renderModal();
   renderAll();
-  renderRealRun();
+  renderPlaythrough();
   toast("Demo mode off. Connect a wallet to transact on Sepolia.", "info");
 }
 
@@ -4321,10 +4170,11 @@ function resetDemo() {
   state.modal = null;
   state.moveForm.amount = "";
   state.moveForm.error = null;
+  state.playthrough = freshPlaythroughState();
   renderModal();
   renderAll();
-  startReplay();
-  toast("Demo state reset — real Sepolia replay restarted from the first transaction.", "info");
+  renderPlaythrough();
+  toast("Demo state reset.", "info");
 }
 
 function depositEstimateText(vaultId, rawAmount) {
@@ -4492,7 +4342,7 @@ const TOUR_STEPS = [
     view: "vaults",
     title: "Welcome to CipherYield",
     body:
-      "This guided demo walks through a yield aggregator built on Zama Confidential Vaults. You're using a <strong>simulated wallet</strong> — every click is safe and nothing touches the blockchain. At the top, a replay of two real Sepolia runs links every step to its actual transaction.",
+      "This guided demo walks through a yield aggregator built on Zama Confidential Vaults. You're using a <strong>simulated wallet</strong> — every click is safe and nothing touches the blockchain. The <strong>Playthrough</strong> button opens a step-by-step player for two real Sepolia runs, linking every step to its actual transaction.",
   },
   {
     id: "wallet",
@@ -4566,7 +4416,7 @@ const TOUR_STEPS = [
     view: "activity",
     title: "You're ready to explore",
     body:
-      "That's the full confidential yield loop: shield, deposit, earn, move and withdraw privately. The real Sepolia replay at the top links every step to an actual transaction of the same type, and the demo banner lets you reset the simulated portfolio or restart this tour at any time.",
+      "That's the full confidential yield loop: shield, deposit, earn, move and withdraw privately. The <strong>Playthrough</strong> button opens a step-by-step player for two real Sepolia runs, with Back and Next controls and a real Etherscan link on every step. The demo banner lets you reset the simulated portfolio or restart this tour at any time.",
   },
 ];
 
@@ -4923,14 +4773,20 @@ async function handleActionClick(el) {
     case "reset-demo":
       resetDemo();
       break;
-    case "replay-toggle":
-      toggleReplay();
+    case "open-playthrough":
+      openPlaythrough();
       break;
-    case "replay-restart":
-      startReplay();
+    case "close-playthrough":
+      closePlaythrough();
       break;
-    case "replay-finish":
-      finishReplay();
+    case "playthrough-scenario":
+      selectPlaythroughScenario(el.dataset.scenario);
+      break;
+    case "playthrough-prev":
+      stepPlaythrough(-1);
+      break;
+    case "playthrough-next":
+      stepPlaythrough(1);
       break;
     default:
       break;
