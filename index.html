@@ -66,7 +66,7 @@
       </nav>
 
       <div class="topbar-actions">
-        <button class="btn btn-ghost btn-sm playthrough-btn" data-action="open-playthrough" title="Step through real Sepolia transactions">
+        <button class="btn btn-ghost btn-sm playthrough-btn demo-only" data-action="open-playthrough" title="Step through real Sepolia transactions">
           <svg class="icon"><use href="#i-layers"/></svg>
           <span>Playthrough</span>
         </button>
@@ -104,7 +104,7 @@
             <button class="btn btn-outline btn-lg" data-action="start-demo-tour">
               <svg class="icon"><use href="#i-play"/></svg> Watch demo
             </button>
-            <button class="btn btn-ghost btn-lg" data-action="open-playthrough">
+            <button class="btn btn-ghost btn-lg demo-only" data-action="open-playthrough">
               <svg class="icon"><use href="#i-layers"/></svg> Playthrough
             </button>
           </div>
@@ -357,6 +357,13 @@
 
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+  <div id="playthrough-mask" class="playthrough-mask hidden">
+    <span class="playthrough-mask-panel" data-mask-panel="top"></span>
+    <span class="playthrough-mask-panel" data-mask-panel="right"></span>
+    <span class="playthrough-mask-panel" data-mask-panel="bottom"></span>
+    <span class="playthrough-mask-panel" data-mask-panel="left"></span>
+  </div>
+  <div id="playthrough-layer" class="playthrough-layer hidden"></div>
   <div id="tour-root"></div>
 
   <script type="module" src="./app.js"></script>

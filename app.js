@@ -169,7 +169,8 @@ const REAL_RUN = {
             {
               "label": "Approve USDC",
               "hash": "0xa3930c0aa752c5653ab42c874a58c30493639c747fe39d4f0b3faec8d888b0c7",
-              "at": "2026-12-18T01:56:48.000Z"
+              "at": "2026-12-18T01:56:48.000Z",
+              "block": 12359831
             }
           ],
           "effect": {
@@ -238,22 +239,26 @@ const REAL_RUN = {
             {
               "label": "Enable hy",
               "hash": "0xda7af0ccd84ac2c8eca2ddd2c1d5c6bad169cac4219c2709ceb0414802079fab",
-              "at": "2026-12-18T02:26:00.000Z"
+              "at": "2026-12-18T02:26:00.000Z",
+              "block": 12359965
             },
             {
               "label": "Enable prime",
               "hash": "0xfd62a9164bf222de1ba93cac72525cd9fbf9a1a36336c1031067ed9f9fef9d72",
-              "at": "2026-12-18T02:26:48.000Z"
+              "at": "2026-12-18T02:26:48.000Z",
+              "block": 12359968
             },
             {
               "label": "Enable rwa",
               "hash": "0x8a3169a8480c313294e2efc660d7ab761986df9e5542abade169276115b7ada2",
-              "at": "2026-12-18T02:27:12.000Z"
+              "at": "2026-12-18T02:27:12.000Z",
+              "block": 12359969
             },
             {
               "label": "Enable yield",
               "hash": "0x17c2da0da5ada99013424400b844802d1e0bc9d0166ccb23b7a50cf377eb55c6",
-              "at": "2026-12-18T02:27:24.000Z"
+              "at": "2026-12-18T02:27:24.000Z",
+              "block": 12359970
             }
           ],
           "effect": {
@@ -356,7 +361,8 @@ const REAL_RUN = {
             {
               "label": "Approve USDC",
               "hash": "0xd874ba03ed45332184e0b22c6e3d5a7926741e6aea71f97966c7a450c5233bac",
-              "at": "2026-12-18T02:00:00.000Z"
+              "at": "2026-12-18T02:00:00.000Z",
+              "block": 12359847
             }
           ],
           "effect": {
@@ -587,6 +593,682 @@ const REAL_RUN = {
   }
 };
 
+/* --------------------------------------------------------------------------
+   Expand the recorded run into one step per real transaction.
+
+   The raw run bundles wallet prompts (ERC-20 approvals and share-token
+   setOperator calls) with the transaction that follows them. The playthrough
+   treats every hash as its own step, so the UI can explain each wallet prompt.
+   -------------------------------------------------------------------------- */
+
+function playthroughBatchId(step) {
+  const match = `${step.title || ""} ${step.detail || ""}`.match(/batch #(\d+)/i);
+  return match ? match[1] : "—";
+}
+
+function expandPlaythroughSteps() {
+  for (const sid of Object.keys(REAL_RUN.scenarios)) {
+    const sc = REAL_RUN.scenarios[sid];
+    const expanded = [];
+    for (const step of sc.steps) {
+      const extras = Array.isArray(step.extra) ? step.extra : [];
+      if (step.id === "shield") {
+        for (const extra of extras) {
+          if (!/approve/i.test(extra.label)) continue;
+          expanded.push({
+            id: "approve",
+            kind: "approve",
+            label: "Approve",
+            title: "Approve USDC for shielding",
+            detail: "ERC-20 allowance for the cUSDC wrapper",
+            tx: extra.hash,
+            at: extra.at,
+            block: extra.block,
+            effect: {},
+          });
+        }
+      } else if (step.id === "redeem" && extras.length) {
+        for (const extra of extras) {
+          const key = extra.label.replace(/^Enable\s+/i, "").trim().toLowerCase();
+          expanded.push({
+            id: `enable_${key}`,
+            kind: "enable",
+            label: "Enable",
+            title: extra.label,
+            detail: `Authorize the router to move your ${key} share token`,
+            tx: extra.hash,
+            at: extra.at,
+            block: extra.block,
+            effect: {},
+          });
+        }
+      }
+      expanded.push({ ...step, extra: [] });
+    }
+    sc.steps = expanded;
+
+    // Attach the batch context to dispatch / finalize / claim steps so the
+    // activity preview can render the right card and action button.
+    let flow = null;
+    let moveOutDone = false;
+    for (const step of sc.steps) {
+      if (step.id === "deposit") {
+        flow = { type: "deposit", vaultId: sc.vaultId, batchId: playthroughBatchId(step) };
+      } else if (step.id === "deposit_move") {
+        flow = { type: "move_in", vaultId: sc.toVaultId, batchId: playthroughBatchId(step) };
+      } else if (step.id === "redeem") {
+        if (sc.toVaultId && !moveOutDone) {
+          flow = { type: "move_out", vaultId: sc.vaultId, toVaultId: sc.toVaultId, batchId: playthroughBatchId(step) };
+          moveOutDone = true;
+        } else {
+          const currentVaultId = moveOutDone ? sc.toVaultId : sc.vaultId;
+          flow = { type: "redeem", vaultId: currentVaultId, batchId: playthroughBatchId(step) };
+        }
+      }
+      if (flow && ["deposit", "deposit_move", "redeem", "dispatch", "finalize", "claim"].includes(step.id)) {
+        step.flow = { ...flow };
+      }
+    }
+  }
+}
+expandPlaythroughSteps();
+
+function playthroughAmount(sid) {
+  return sid === "A" ? "100" : "150";
+}
+
+function playthroughAmountWei(sid) {
+  return sid === "A" ? "100000000" : "150000000";
+}
+
+function playthroughVaultName(vaultId) {
+  return VAULT_MAP[vaultId]?.shortName || vaultId;
+}
+
+function playthroughStepUi(step, sid) {
+  const sc = REAL_RUN.scenarios[sid];
+  const amount = playthroughAmount(sid);
+  const from = sc.vaultId;
+  const to = sc.toVaultId || null;
+  const fromName = playthroughVaultName(from);
+  const toName = to ? playthroughVaultName(to) : "";
+
+  const depositPrepare = (opts = {}) => ({
+    type: "deposit",
+    vaultId: opts.vaultId || from,
+    source: opts.source || "usdc",
+    amount,
+    shielded: Boolean(opts.shielded),
+    lockSource: Boolean(opts.lockSource),
+    lockVault: Boolean(opts.lockVault),
+    fromVaultId: opts.fromVaultId || null,
+  });
+  const redeemPrepare = (opts = {}) => ({
+    type: "redeem",
+    vaultId: opts.vaultId || from,
+    toVaultId: opts.toVaultId || null,
+    amount,
+  });
+
+  const base = {
+    view: "vaults",
+    target: null,
+    targetLabel: "Playthrough panel",
+    title: step.title,
+    body: escapeHtml(step.detail),
+    prepare: null,
+    activity: null,
+  };
+
+  if (step.id === "faucet") {
+    return {
+      ...base,
+      target: '#portfolio-card [data-action="faucet"]',
+      targetLabel: "Faucet button",
+      body: `Mint test USDC from the portfolio card. The real run minted <strong>${amount} USDC</strong> to the proof wallet, then used that balance for the rest of the scenario.`,
+    };
+  }
+
+  if (step.id === "approve") {
+    return {
+      ...base,
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Shield & deposit button",
+      prepare: depositPrepare(),
+      body: `The deposit modal is filled with <strong>${amount} USDC</strong>. Before the wrapper can shield it, the wallet asks for an ERC-20 approval. This is an allowance, not a transfer — the next step is the actual shield.`,
+    };
+  }
+
+  if (step.id === "shield") {
+    return {
+      ...base,
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Shield & deposit button",
+      prepare: depositPrepare(),
+      body: `With the allowance in place, the wrapper pulls <strong>${amount} USDC</strong> and mints confidential cUSDC. The shield amount is public once; from here on your cUSDC balance is encrypted.`,
+    };
+  }
+
+  if (step.id === "deposit") {
+    return {
+      ...base,
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Deposit confidentially button",
+      prepare: depositPrepare({ shielded: true, lockSource: true }),
+      body: `The USDC is already shielded, so this modal only queues the encrypted four-vault join into <strong>${fromName}</strong>. The router sends encrypted legs to all four vaults so observers cannot tell which strategy you picked.`,
+    };
+  }
+
+  if (step.kind === "enable") {
+    const vaultKey = step.id.replace(/^enable_/, "");
+    return {
+      ...base,
+      target: "#modal-root .callout-warn",
+      targetLabel: "One-time operator approval",
+      prepare: redeemPrepare(),
+      body: `The first redemption from this group needs a one-time <strong>setOperator</strong> approval for the <strong>${escapeHtml(vaultKey)}</strong> share token. It lets the router move shares for that vault; it does not move funds by itself. The withdraw modal is filled with <strong>${amount} cShare</strong>.`,
+    };
+  }
+
+  if (step.id === "redeem") {
+    if (to) {
+      return {
+        ...base,
+        view: "move",
+        target: '[data-tour="start-move"]',
+        targetLabel: "Queue withdrawal & start move button",
+        prepare: {
+          type: "move-form",
+          fromVaultId: from,
+          toVaultId: to,
+          amount,
+        },
+        body: `Queue the confidential withdrawal from <strong>${fromName}</strong> and keep the destination as <strong>${toName}</strong>. The form never unshields: the payout stays as cUSDC and continues into the next vault after the batch settles.${sid === "B" ? " The four share-token operator approvals were already granted in Scenario A, so this run only needs the redemption transaction." : ""}`,
+      };
+    }
+    return {
+      ...base,
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Queue withdrawal button",
+      prepare: redeemPrepare(),
+      body: `Queue the withdrawal from <strong>${fromName}</strong> with <strong>${amount} cShare</strong>. The payout returns as confidential cUSDC, not public USDC, so the redeemed amount stays encrypted.`,
+    };
+  }
+
+  if (step.id === "deposit_move") {
+    return {
+      ...base,
+      view: "move",
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Deposit confidentially button",
+      prepare: depositPrepare({
+        vaultId: to,
+        source: "cusdc",
+        lockVault: true,
+        lockSource: true,
+        fromVaultId: from,
+      }),
+      body: `After claiming the confidential cUSDC, deposit it into <strong>${toName}</strong>. This is the second leg of the private move: no public USDC is involved and the amount stays encrypted end-to-end.`,
+    };
+  }
+
+  if (step.id === "dispatch") {
+    return {
+      ...base,
+      view: "activity",
+      target: '[data-record-id="playthrough-preview"] [data-action="dispatch"]',
+      targetLabel: "Dispatch batch button",
+      activity: "dispatch",
+      body: `Anyone can dispatch the batch once it reaches its minimum age. The Activity card shows the real <strong>Dispatch batch</strong> fallback that the proof wallet used when the keeper had not picked it up yet.`,
+    };
+  }
+
+  if (step.id === "finalize") {
+    return {
+      ...base,
+      view: "activity",
+      target: '[data-record-id="playthrough-preview"] [data-action="finalize"]',
+      targetLabel: "Settle batch button",
+      activity: "finalize",
+      body: `After dispatch, the batch is settled at one exchange rate. If the keeper is slow, the <strong>Settle batch</strong> button in Activity lets you finalize it yourself.`,
+    };
+  }
+
+  if (step.id === "claim") {
+    return {
+      ...base,
+      view: "activity",
+      target: '[data-record-id="playthrough-preview"] [data-action="claim"]',
+      targetLabel: "Claim payout button",
+      activity: "claim",
+      body: `Claim the settled batch. Deposits return encrypted vault shares; withdrawals return confidential cUSDC. Keepers often claim for you, and claiming again is safe.`,
+    };
+  }
+
+  if (step.id === "unwrap") {
+    return {
+      ...base,
+      target: '#modal-root [data-action="modal-submit"]',
+      targetLabel: "Unshield to USDC button",
+      prepare: { type: "unshield", amount, busy: false, stage: null },
+      body: `Request an unshield of <strong>${amount} cUSDC</strong>. This is the first of two transactions. The amount becomes public only after the second transaction finalizes the decryption.`,
+    };
+  }
+
+  if (step.id === "finalize_unwrap") {
+    return {
+      ...base,
+      target: "#modal-root .modal-progress",
+      targetLabel: "Finalizing public decryption",
+      prepare: { type: "unshield", amount, busy: true, stage: "Finalizing public decryption…" },
+      body: `The second transaction finalizes the public decryption and releases <strong>${amount} USDC</strong> to the wallet. This is the only point in the scenario where the withdrawn amount becomes public.`,
+    };
+  }
+
+  return base;
+}
+
+function buildPlaythroughPreview(step, sid) {
+  const sc = REAL_RUN.scenarios[sid];
+  const flow = step.flow || { type: "deposit", vaultId: sc.vaultId, batchId: playthroughBatchId(step) };
+  const vault = VAULT_MAP[flow.vaultId] || VAULTS[0];
+  const direction = flow.type === "deposit" || flow.type === "move_in" ? "deposit" : "redeem";
+  const nowSec = Math.floor(Date.now() / 1000);
+  const batchId = flow.batchId && flow.batchId !== "—" ? flow.batchId : "2364";
+  const baseBatch = {
+    state: "pending",
+    actions: ["dispatch"],
+    dispatchableAt: String(nowSec - 60),
+    cancelsAt: null,
+    nextChangeAt: null,
+    paused: false,
+    observedAt: String(nowSec),
+    exchangeRate: { rate: "1000000", decimals: 6 },
+  };
+  if (step.kind === "finalize") {
+    baseBatch.state = "dispatched";
+    baseBatch.actions = ["finalize"];
+    baseBatch.cancelsAt = "0";
+  } else if (step.kind === "claim") {
+    baseBatch.state = "finalized";
+    baseBatch.actions = ["claim"];
+  }
+  const legs = demoLegs(direction);
+  return {
+    id: "playthrough-preview",
+    type: flow.type,
+    vaultId: flow.vaultId,
+    toVaultId: flow.toVaultId || null,
+    amount: playthroughAmountWei(sid),
+    source: "cusdc",
+    createdAt: Date.now(),
+    account: DEMO_ADDRESS,
+    legs,
+    chosenLeg: {
+      chainId: CHAIN_ID,
+      batcher: direction === "deposit" ? vault.depositBatcher : vault.redeemBatcher,
+      batchId,
+    },
+    txHashes: [],
+    batch: baseBatch,
+    claimed: false,
+    refunded: false,
+    completed: false,
+    demo: true,
+    playthroughPreview: true,
+  };
+}
+
+function clearPlaythroughPreview() {
+  if (!state.playthroughPreviewActive) return;
+  state.activity = getDemo().activity;
+  state.playthroughPreviewActive = false;
+}
+
+function ensurePlaythroughPreview(step, sid) {
+  clearPlaythroughPreview();
+  const preview = buildPlaythroughPreview(step, sid);
+  state.activity = [preview, ...getDemo().activity];
+  state.playthroughPreviewActive = true;
+  return preview;
+}
+
+function applyPlaythroughPrepare(prepare) {
+  if (!prepare) return;
+  if (prepare.type === "deposit") {
+    openModal(
+      {
+        type: "deposit",
+        vaultId: prepare.vaultId,
+        source: prepare.source,
+        amount: prepare.amount,
+        shielded: prepare.shielded,
+        lockSource: prepare.lockSource,
+        lockVault: prepare.lockVault,
+        fromVaultId: prepare.fromVaultId,
+        moveFromRecordId: prepare.fromVaultId ? "playthrough-move" : null,
+        busy: false,
+        error: null,
+        success: null,
+        stage: null,
+        canRetry: true,
+      },
+      { focus: false },
+    );
+    return;
+  }
+  if (prepare.type === "redeem") {
+    openModal(
+      {
+        type: "redeem",
+        vaultId: prepare.vaultId,
+        toVaultId: prepare.toVaultId,
+        amount: prepare.amount,
+        busy: false,
+        error: null,
+        success: null,
+        stage: null,
+        canRetry: true,
+      },
+      { focus: false },
+    );
+    return;
+  }
+  if (prepare.type === "unshield") {
+    openModal(
+      {
+        type: "unshield",
+        amount: prepare.amount,
+        busy: Boolean(prepare.busy),
+        error: null,
+        success: null,
+        stage: prepare.stage || null,
+        canRetry: true,
+      },
+      { focus: false },
+    );
+  }
+}
+
+function applyPlaythroughUi(sid, index) {
+  const p = state.playthrough;
+  if (!p?.open) return;
+  const step = REAL_RUN.scenarios[sid].steps[index];
+  if (!step) return;
+  const ui = playthroughStepUi(step, sid);
+  state.playthroughUi = { sid, index, ui };
+
+  if (state.tour) exitTour(false);
+  if (state.modal) closeModal(true);
+  clearPlaythroughPreview();
+
+  if (ui.view === "move") {
+    const sc = REAL_RUN.scenarios[sid];
+    const isMoveDeposit = step.id === "deposit_move";
+    state.moveForm.fromVaultId = isMoveDeposit ? sc.vaultId : step.flow?.vaultId || sc.vaultId;
+    state.moveForm.toVaultId = isMoveDeposit ? sc.toVaultId : step.flow?.toVaultId || sc.toVaultId || VAULTS[1].id;
+    state.moveForm.amount = playthroughAmount(sid);
+    state.moveForm.error = null;
+  }
+
+  if (ui.view === "activity") {
+    state.activityFilter = "all";
+    ensurePlaythroughPreview(step, sid);
+  }
+
+  if (state.view !== ui.view) switchView(ui.view, { fromTour: true });
+  renderAll();
+  if (ui.view === "move") renderMoveForm();
+  if (ui.view === "activity") renderActivity();
+  applyPlaythroughPrepare(ui.prepare);
+  if (state.modal) renderModal();
+  renderPlaythroughOverlay(sid, index);
+}
+
+let playthroughPositionBound = false;
+
+function onPlaythroughReposition() {
+  if (state.playthrough?.open) positionPlaythroughOverlay();
+}
+
+function bindPlaythroughPosition() {
+  if (playthroughPositionBound) return;
+  window.addEventListener("resize", onPlaythroughReposition);
+  window.addEventListener("scroll", onPlaythroughReposition, true);
+  window.addEventListener("scrollend", onPlaythroughReposition);
+  playthroughPositionBound = true;
+}
+
+function unbindPlaythroughPosition() {
+  if (!playthroughPositionBound) return;
+  window.removeEventListener("resize", onPlaythroughReposition);
+  window.removeEventListener("scroll", onPlaythroughReposition, true);
+  window.removeEventListener("scrollend", onPlaythroughReposition);
+  playthroughPositionBound = false;
+}
+
+function playthroughStepLink(step) {
+  return `<a class="real-tx-link" href="${escapeHtml(txUrl(step.tx))}" target="_blank" rel="noreferrer" title="${escapeHtml(step.tx)}">${icon("external")}<span class="real-tx-label">Etherscan</span><span class="real-tx-hash">${escapeHtml(shortHash(step.tx))}</span></a>`;
+}
+
+function renderPlaythroughOverlay(sid, index) {
+  const root = $("#playthrough-layer");
+  if (!root) return;
+  const p = state.playthrough;
+  if (!p?.open) {
+    root.innerHTML = "";
+    root.classList.add("hidden");
+    const mask = $("#playthrough-mask");
+    if (mask) mask.classList.add("hidden");
+    unbindPlaythroughPosition();
+    return;
+  }
+  const steps = REAL_RUN.scenarios[sid].steps;
+  const step = steps[index];
+  if (!step) return;
+  const ui = playthroughStepUi(step, sid);
+  const count = steps.length;
+  const isFirst = index === 0;
+  const isLast = index === count - 1;
+  root.classList.remove("hidden");
+  const mask = $("#playthrough-mask");
+  if (mask) mask.classList.remove("hidden");
+  root.innerHTML = `
+    <div class="playthrough-spotlight" data-playthrough-spotlight></div>
+    <div class="playthrough-tooltip" data-playthrough-tooltip role="dialog" aria-label="${escapeHtml(step.title)}">
+      <div class="playthrough-tooltip-top">
+        <span class="playthrough-tooltip-step">Scenario ${sid} · Step ${index + 1} of ${count}</span>
+        <button class="playthrough-tooltip-close" type="button" data-action="close-playthrough" aria-label="Close playthrough">${icon("x")}</button>
+      </div>
+      <div class="playthrough-tooltip-kind">
+        <span class="real-step-kind kind-${escapeHtml(step.kind)}">${escapeHtml(step.label)}</span>
+        <span class="playthrough-tooltip-target">${icon("eye")} ${escapeHtml(ui.targetLabel || "Playthrough panel")}</span>
+      </div>
+      <h3>${escapeHtml(step.title)}</h3>
+      <p>${ui.body}</p>
+      <div class="playthrough-tooltip-meta">
+        <span>${icon("clock")} ${escapeHtml(replayClock(Date.parse(step.at)))}</span>
+        <span>${icon("layers")} Block ${escapeHtml(step.block)}</span>
+      </div>
+      <div class="playthrough-tooltip-links">${playthroughStepLink(step)}</div>
+      <div class="playthrough-tooltip-nav">
+        <button class="btn btn-outline btn-sm" type="button" data-action="playthrough-prev"${isFirst ? " disabled" : ""}>${icon("arrow-left")} Back</button>
+        <span class="playthrough-tooltip-counter">${index + 1} / ${count}</span>
+        <button class="btn btn-primary btn-sm" type="button" data-action="playthrough-next"${isLast ? " disabled" : ""}>Next ${icon("arrow-right")}</button>
+      </div>
+    </div>
+    <div class="playthrough-dock" data-playthrough-dock>
+      <div class="playthrough-dock-copy">
+        <span class="playthrough-dock-kicker">Scenario ${sid} · Step ${index + 1} of ${count}</span>
+        <strong>${escapeHtml(step.title)}</strong>
+      </div>
+      <div class="playthrough-dock-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-action="playthrough-panel">${icon("layers")} Panel</button>
+        <button class="btn btn-outline btn-sm" type="button" data-action="playthrough-prev"${isFirst ? " disabled" : ""}>${icon("arrow-left")} Back</button>
+        <button class="btn btn-primary btn-sm" type="button" data-action="playthrough-next"${isLast ? " disabled" : ""}>Next ${icon("arrow-right")}</button>
+      </div>
+    </div>`;
+  bindPlaythroughPosition();
+  positionPlaythroughOverlay();
+}
+
+function positionPlaythroughMask(x, y, w, h) {
+  const mask = $("#playthrough-mask");
+  if (!mask) return;
+  if (x == null) {
+    mask.classList.add("is-full");
+    return;
+  }
+  mask.classList.remove("is-full");
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const top = $('[data-mask-panel="top"]', mask);
+  const right = $('[data-mask-panel="right"]', mask);
+  const bottom = $('[data-mask-panel="bottom"]', mask);
+  const left = $('[data-mask-panel="left"]', mask);
+  if (top) {
+    top.style.left = "0px";
+    top.style.top = "0px";
+    top.style.width = `${vw}px`;
+    top.style.height = `${Math.max(0, y)}px`;
+  }
+  if (bottom) {
+    bottom.style.left = "0px";
+    bottom.style.top = `${Math.min(vh, y + h)}px`;
+    bottom.style.width = `${vw}px`;
+    bottom.style.height = `${Math.max(0, vh - (y + h))}px`;
+  }
+  if (left) {
+    left.style.left = "0px";
+    left.style.top = `${Math.max(0, y)}px`;
+    left.style.width = `${Math.max(0, x)}px`;
+    left.style.height = `${Math.min(vh - y, h)}px`;
+  }
+  if (right) {
+    right.style.left = `${Math.min(vw, x + w)}px`;
+    right.style.top = `${Math.max(0, y)}px`;
+    right.style.width = `${Math.max(0, vw - (x + w))}px`;
+    right.style.height = `${Math.min(vh - y, h)}px`;
+  }
+}
+
+function positionPlaythroughOverlay() {
+  const root = $("#playthrough-layer");
+  const p = state.playthrough;
+  if (!root || !p?.open) return;
+  const spot = $("[data-playthrough-spotlight]", root);
+  const tip = $("[data-playthrough-tooltip]", root);
+  if (!spot || !tip) return;
+  const sid = p.scenario;
+  const index = Math.min(
+    REAL_RUN.scenarios[sid].steps.length - 1,
+    Math.max(0, p.indices[sid] || 0),
+  );
+  const step = REAL_RUN.scenarios[sid].steps[index];
+  const ui = playthroughStepUi(step, sid);
+
+  const centerTooltip = () => {
+    spot.classList.add("is-hidden");
+    tip.classList.add("is-centered");
+    tip.style.left = "";
+    tip.style.top = "";
+    tip.style.transform = "";
+    positionPlaythroughMask(null);
+  };
+
+  const target = ui.target ? document.querySelector(ui.target) : null;
+  if (!target) {
+    centerTooltip();
+    return;
+  }
+  const rect = target.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    centerTooltip();
+    return;
+  }
+  const pad = 8;
+  const sx = Math.max(4, rect.left - pad);
+  const sy = Math.max(4, rect.top - pad);
+  const sw = Math.min(window.innerWidth - 8 - sx, rect.width + pad * 2);
+  const sh = Math.min(window.innerHeight - 8 - sy, rect.height + pad * 2);
+  spot.classList.remove("is-hidden");
+  spot.style.top = `${sy}px`;
+  spot.style.left = `${sx}px`;
+  spot.style.width = `${sw}px`;
+  spot.style.height = `${sh}px`;
+  positionPlaythroughMask(sx, sy, sw, sh);
+
+  tip.classList.remove("is-centered");
+  tip.style.transform = "none";
+  const tipRect = tip.getBoundingClientRect();
+  const margin = 12;
+  const topLimit = 150;
+  const maxLeft = Math.max(margin, window.innerWidth - tipRect.width - margin);
+  const left = Math.min(Math.max(margin, rect.left), maxLeft);
+  let top;
+  if (rect.bottom + 14 + tipRect.height <= window.innerHeight - margin && rect.bottom + 14 >= topLimit) {
+    top = rect.bottom + 14;
+  } else if (rect.top - 14 - tipRect.height >= topLimit) {
+    top = rect.top - 14 - tipRect.height;
+  } else {
+    top = Math.max(
+      topLimit,
+      Math.min(window.innerHeight - tipRect.height - margin, (window.innerHeight - tipRect.height) / 2),
+    );
+  }
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+
+let playthroughTrackToken = 0;
+
+function trackPlaythroughPosition(duration = 1400) {
+  const token = ++playthroughTrackToken;
+  const start = performance.now();
+  const tick = () => {
+    if (token !== playthroughTrackToken || !state.playthrough?.open) return;
+    positionPlaythroughOverlay();
+    if (performance.now() - start < duration) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function focusPlaythroughTarget(ui, { smooth = true } = {}) {
+  if (!ui?.target) return;
+  const target = document.querySelector(ui.target);
+  if (!target) return;
+  try {
+    target.scrollIntoView({ block: "center", inline: "nearest", behavior: smooth ? "smooth" : "auto" });
+  } catch {
+    /* ignore */
+  }
+  trackPlaythroughPosition(smooth ? 1400 : 250);
+}
+
+function goToPlaythroughStep(index, { scroll = true } = {}) {
+  const p = state.playthrough;
+  if (!p?.open) return;
+  const sid = p.scenario === "B" ? "B" : "A";
+  const steps = REAL_RUN.scenarios[sid].steps;
+  const clamped = Math.min(steps.length - 1, Math.max(0, Number(index) || 0));
+  p.indices[sid] = clamped;
+  applyPlaythroughUi(sid, clamped);
+  renderPlaythrough();
+  const ui = playthroughStepUi(steps[clamped], sid);
+  if (scroll) {
+    requestAnimationFrame(() => focusPlaythroughTarget(ui));
+  }
+}
+
+function scrollToPlaythroughPanel() {
+  const slot = $("#playthrough-slot");
+  if (!slot) return;
+  const topbar = $(".topbar");
+  const offset = (topbar?.getBoundingClientRect().height || 0) + 14;
+  const top = window.scrollY + slot.getBoundingClientRect().top - offset;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  trackPlaythroughPosition(900);
+}
 
 /* ==========================================================================
    Small utilities
@@ -955,38 +1637,36 @@ function ensurePlaythrough() {
 }
 
 function openPlaythrough() {
+  if (!state.demo) enterDemo();
   const p = ensurePlaythrough();
   p.open = true;
-  renderPlaythrough();
-  requestAnimationFrame(() => {
-    const slot = $("#playthrough-slot");
-    if (!slot || slot.classList.contains("hidden")) return;
-    const topbar = $(".topbar");
-    const offset = (topbar?.getBoundingClientRect().height || 0) + 14;
-    const top = window.scrollY + slot.getBoundingClientRect().top - offset;
-    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-  });
+  goToPlaythroughStep(p.indices[p.scenario] || 0, { scroll: true });
 }
 
 function closePlaythrough() {
-  if (state.playthrough) state.playthrough.open = false;
+  const p = state.playthrough;
+  if (!p) return;
+  p.open = false;
+  clearPlaythroughPreview();
+  if (state.modal) closeModal(true);
+  state.playthroughUi = null;
   renderPlaythrough();
+  renderPlaythroughOverlay("A", 0);
+  renderAll();
 }
 
 function selectPlaythroughScenario(sid) {
   if (!REAL_RUN.scenarios[sid]) return;
   const p = ensurePlaythrough();
   p.scenario = sid;
-  renderPlaythrough();
+  goToPlaythroughStep(p.indices[sid] || 0, { scroll: true });
 }
 
 function stepPlaythrough(delta) {
   const p = state.playthrough;
   if (!p || !p.open) return;
-  const steps = REAL_RUN.scenarios[p.scenario].steps;
   const current = p.indices[p.scenario] || 0;
-  p.indices[p.scenario] = Math.min(steps.length - 1, Math.max(0, current + delta));
-  renderPlaythrough();
+  goToPlaythroughStep(current + delta, { scroll: true });
 }
 
 function applyReplayEffect(balances, effect) {
@@ -1041,9 +1721,18 @@ function renderPlaythrough() {
   const slot = $("#playthrough-slot");
   if (!slot) return;
   const p = state.playthrough;
+  document.body.classList.toggle("playthrough-open", Boolean(p?.open));
   if (!p || !p.open) {
     slot.innerHTML = "";
     slot.classList.add("hidden");
+    const layer = $("#playthrough-layer");
+    if (layer) {
+      layer.innerHTML = "";
+      layer.classList.add("hidden");
+    }
+    const mask = $("#playthrough-mask");
+    if (mask) mask.classList.add("hidden");
+    unbindPlaythroughPosition();
     return;
   }
   slot.classList.remove("hidden");
@@ -1055,6 +1744,7 @@ function renderPlaythrough() {
   const index = Math.min(count - 1, Math.max(0, p.indices[sid] || 0));
   p.indices[sid] = index;
   const step = steps[index];
+  const ui = playthroughStepUi(step, sid);
   const atMs = Date.parse(step.at);
   const isFirst = index === 0;
   const isLast = index === count - 1;
@@ -1071,7 +1761,7 @@ function renderPlaythrough() {
       const stateClass = i < index ? "is-done" : i === index ? "is-active" : "is-upcoming";
       const markerState = i < index ? "done" : i === index ? "active" : "upcoming";
       const markerIcon = i < index ? icon("check") : i === index ? icon("zap") : icon("clock");
-      return `<li class="real-step ${stateClass}" data-playthrough-step="${i}">
+      return `<li class="real-step ${stateClass}" data-playthrough-step="${i}" data-action="playthrough-jump" data-step="${i}" role="button" tabindex="0" aria-current="${i === index ? "step" : "false"}" aria-label="Go to step ${i + 1}: ${escapeHtml(s.title)}">
         <span class="real-step-marker" data-state="${markerState}">${markerIcon}</span>
         <div class="real-step-body">
           <div class="real-step-head">
@@ -1098,7 +1788,7 @@ function renderPlaythrough() {
             <p>
               Two real scenarios executed on Ethereum Sepolia with wallet
               <a class="inline-link" href="${escapeHtml(`${EXPLORER}/address/${REAL_RUN.wallet}`)}" target="_blank" rel="noreferrer">${escapeHtml(shortAddr(REAL_RUN.wallet))} ${icon("external")}</a>
-              on 2026-12-18 (01:56–04:25 UTC). Choose a scenario, then use <strong>Back</strong> and <strong>Next</strong> to inspect every transaction on Etherscan.
+              on 2026-12-18 (01:56–04:25 UTC). Choose a scenario, then use <strong>Back</strong> and <strong>Next</strong> to walk the real UI. Every step highlights the field or button used, opens the matching form, and links to its Etherscan transaction.
             </p>
           </div>
           <div class="playthrough-head-actions">
@@ -1130,6 +1820,10 @@ function renderPlaythrough() {
             </div>
             <h3>${escapeHtml(step.title)}</h3>
             <p class="playthrough-detail">${escapeHtml(step.detail)}</p>
+            <div class="playthrough-target-row">
+              <span class="playthrough-target-label">${icon("eye")} On page: <strong>${escapeHtml(ui.targetLabel || "Playthrough panel")}</strong></span>
+              <button class="btn btn-ghost btn-sm playthrough-focus-btn" type="button" data-action="playthrough-focus">${icon("route")} Show on page</button>
+            </div>
             <div class="playthrough-meta">
               <span>${icon("clock")} ${escapeHtml(replayClock(atMs))}</span>
               <span>${icon("layers")} Block ${escapeHtml(step.block)}</span>
@@ -1172,6 +1866,7 @@ function renderPlaythrough() {
       list.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
     });
   }
+  renderPlaythroughOverlay(sid, index);
 }
 
 function demoPortfolioView() {
@@ -4089,6 +4784,7 @@ function renderActivity() {
    ========================================================================== */
 
 function renderAll() {
+  document.body.classList.toggle("is-demo", state.demo);
   renderWallet();
   renderDemoBanner();
   renderNav();
@@ -4119,6 +4815,9 @@ function switchView(tab, opts = {}) {
 
 function enterDemo() {
   clearConnectedCtx();
+  clearPlaythroughPreview();
+  state.playthroughPreviewActive = false;
+  state.playthroughUi = null;
   state.demo = true;
   state.wallet.address = DEMO_ADDRESS;
   state.wallet.chainId = CHAIN_ID;
@@ -4141,6 +4840,9 @@ function enterDemo() {
 
 function exitDemo() {
   if (state.tour) exitTour();
+  clearPlaythroughPreview();
+  state.playthroughPreviewActive = false;
+  state.playthroughUi = null;
   state.playthrough = null;
   state.demo = false;
   state.wallet.address = null;
@@ -4164,6 +4866,9 @@ function toggleDemo() {
 }
 
 function resetDemo() {
+  clearPlaythroughPreview();
+  state.playthroughPreviewActive = false;
+  state.playthroughUi = null;
   resetDemoState();
   state.portfolio = demoPortfolioView();
   syncDemoActivity();
@@ -4788,6 +5493,21 @@ async function handleActionClick(el) {
     case "playthrough-next":
       stepPlaythrough(1);
       break;
+    case "playthrough-jump":
+      goToPlaythroughStep(Number(el.dataset.step));
+      break;
+    case "playthrough-focus": {
+      const p = state.playthrough;
+      if (!p?.open) break;
+      const sid = p.scenario === "B" ? "B" : "A";
+      const steps = REAL_RUN.scenarios[sid].steps;
+      const index = Math.min(steps.length - 1, Math.max(0, p.indices[sid] || 0));
+      focusPlaythroughTarget(playthroughStepUi(steps[index], sid));
+      break;
+    }
+    case "playthrough-panel":
+      scrollToPlaythroughPanel();
+      break;
     default:
       break;
   }
@@ -4866,9 +5586,16 @@ function bindEvents() {
     if (e.key === "Escape") {
       if (state.tour) {
         exitTour(false);
+      } else if (state.playthrough?.open) {
+        closePlaythrough();
       } else if (state.modal) {
         closeModal();
       }
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target?.closest?.('[data-action="playthrough-jump"]')) {
+      e.preventDefault();
+      e.target.closest('[data-action="playthrough-jump"]').click();
       return;
     }
     if (e.key === "Enter" && e.target?.classList?.contains("amount-input")) {
