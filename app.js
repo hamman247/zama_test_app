@@ -128,6 +128,467 @@ const BATCHER_ABI = parseAbi(["function minBatchAge() view returns (uint256)"]);
 const MOCK_USDC_ABI = parseAbi(["function mint(address to, uint256 amount)"]);
 
 /* ==========================================================================
+   Real Sepolia run (two scenarios executed with the demo proof wallet).
+   Each step carries the real transaction hash of the matching operation.
+   ========================================================================== */
+
+const REAL_RUN = {
+  "wallet": "0xb6F74a5F693087CbCA33d931C0D4d1d4FA1641b5",
+  "startedAt": "2026-12-18T01:56:36.000Z",
+  "completedAt": "2026-12-18T04:25:48.000Z",
+  "scenarios": {
+    "A": {
+      "id": "A",
+      "title": "Deposit → Withdraw",
+      "subtitle": "100 USDC into Steakhouse High Yield, then back to public USDC",
+      "vaultId": "hy",
+      "steps": [
+        {
+          "id": "faucet",
+          "kind": "faucet",
+          "label": "Faucet",
+          "title": "Mint 100 test USDC",
+          "detail": "Sepolia mock USDC faucet",
+          "tx": "0xdac3c23cc6de082a004408b07aa51065543fd25b55ed067372a945c748b572a3",
+          "at": "2026-12-18T01:56:36.000Z",
+          "block": 12359830,
+          "effect": {
+            "usdc": "100000000"
+          }
+        },
+        {
+          "id": "shield",
+          "kind": "shield",
+          "label": "Shield",
+          "title": "Shield 100 USDC → cUSDC",
+          "detail": "Approve USDC then wrap into confidential cUSDC",
+          "tx": "0xe3d09d89a22c14a6350384b01980e9c6e55fca13bbff737c887bd81ccc53c797",
+          "at": "2026-12-18T01:58:00.000Z",
+          "block": 12359837,
+          "extra": [
+            {
+              "label": "Approve USDC",
+              "hash": "0xa3930c0aa752c5653ab42c874a58c30493639c747fe39d4f0b3faec8d888b0c7",
+              "at": "2026-12-18T01:56:48.000Z"
+            }
+          ],
+          "effect": {
+            "usdc": "-100000000",
+            "cUsdc": "100000000"
+          }
+        },
+        {
+          "id": "deposit",
+          "kind": "deposit",
+          "label": "Deposit",
+          "title": "Deposit into Steakhouse High Yield",
+          "detail": "Encrypted four-vault join · batch #2365",
+          "tx": "0x81e703d192bc41be344ae63f75c63f87d93d89089ad83c9ec20cf1407f6cb035",
+          "at": "2026-12-18T01:59:00.000Z",
+          "block": 12359842,
+          "effect": {
+            "cUsdc": "-100000000"
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch deposit batch #2365",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0xab65ef18843e804bf63229530b25b023b0eb879af9300f543afa5bc36f8e2b08",
+          "at": "2026-12-18T02:23:24.000Z",
+          "block": 12359954
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize deposit batch #2365",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0x91f563e0ee13605d873e40cf334d4bb38cd73327dd9efef9a9be064ea6fe9fcd",
+          "at": "2026-12-18T02:25:00.000Z",
+          "block": 12359962
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 100 hy shares",
+          "detail": "Steakhouse High Yield USDC shares",
+          "tx": "0x251977fc7012cd4cc34f706b48b45b21ae2086907a778e3733c5b9490cccf3bd",
+          "at": "2026-12-18T02:25:24.000Z",
+          "block": 12359963,
+          "effect": {
+            "shares": {
+              "hy": "100000000"
+            }
+          }
+        },
+        {
+          "id": "redeem",
+          "kind": "redeem",
+          "label": "Redeem",
+          "title": "Redeem 100 hy shares",
+          "detail": "Withdrawal join · batch #2364",
+          "tx": "0xda0649cbf5af20217c5a0ee07dbc10852bceb19f5be726cc30ff3819f88c308c",
+          "at": "2026-12-18T02:27:36.000Z",
+          "block": 12359971,
+          "extra": [
+            {
+              "label": "Enable hy",
+              "hash": "0xda7af0ccd84ac2c8eca2ddd2c1d5c6bad169cac4219c2709ceb0414802079fab",
+              "at": "2026-12-18T02:26:00.000Z"
+            },
+            {
+              "label": "Enable prime",
+              "hash": "0xfd62a9164bf222de1ba93cac72525cd9fbf9a1a36336c1031067ed9f9fef9d72",
+              "at": "2026-12-18T02:26:48.000Z"
+            },
+            {
+              "label": "Enable rwa",
+              "hash": "0x8a3169a8480c313294e2efc660d7ab761986df9e5542abade169276115b7ada2",
+              "at": "2026-12-18T02:27:12.000Z"
+            },
+            {
+              "label": "Enable yield",
+              "hash": "0x17c2da0da5ada99013424400b844802d1e0bc9d0166ccb23b7a50cf377eb55c6",
+              "at": "2026-12-18T02:27:24.000Z"
+            }
+          ],
+          "effect": {
+            "shares": {
+              "hy": "-100000000"
+            }
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch withdrawal batch #2364",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0xb36bb9cdd0a3945163f42fba44dcbb2e54872593a8245f4e018b8f03878f5286",
+          "at": "2026-12-18T03:23:12.000Z",
+          "block": 12360237
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize withdrawal batch #2364",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0xdd3c2efc969296eca1be4b22adbf8632b7ff7246d1285e1c20c51741117b9da1",
+          "at": "2026-12-18T03:25:00.000Z",
+          "block": 12360246
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 100 cUSDC",
+          "detail": "Confidential proceeds returned to wallet",
+          "tx": "0xfb7f22f1cd6bca4c60a8d24969aac4b3bb2a29c0e99828b093f701e4ecc83967",
+          "at": "2026-12-18T03:25:12.000Z",
+          "block": 12360247,
+          "effect": {
+            "cUsdc": "100000000"
+          }
+        },
+        {
+          "id": "unwrap",
+          "kind": "unshield",
+          "label": "Unshield",
+          "title": "Request unshield of 100 cUSDC",
+          "detail": "unwrap() starts public decryption",
+          "tx": "0x6980e60952443643308eeb818eb0826a27823927e0f2e411c104cf0041a52a0b",
+          "at": "2026-12-18T03:26:00.000Z",
+          "block": 12360251,
+          "effect": {
+            "cUsdc": "-100000000"
+          }
+        },
+        {
+          "id": "finalize_unwrap",
+          "kind": "finalize_unwrap",
+          "label": "Finalize unshield",
+          "title": "Finalize unshield → 100 USDC",
+          "detail": "Public USDC returned to wallet",
+          "tx": "0xaeda0d28d9ad194e9717b9628a6a93ef3609836dd8c8a013af6652fe0f15e135",
+          "at": "2026-12-18T03:26:24.000Z",
+          "block": 12360253,
+          "effect": {
+            "usdc": "100000000"
+          }
+        }
+      ]
+    },
+    "B": {
+      "id": "B",
+      "title": "Deposit → Move → Withdraw",
+      "subtitle": "150 USDC into Steakhouse Confidential Prime, privately moved to RockawayX RWA Strategy, then withdrawn",
+      "vaultId": "prime",
+      "toVaultId": "rwa",
+      "steps": [
+        {
+          "id": "faucet",
+          "kind": "faucet",
+          "label": "Faucet",
+          "title": "Mint 150 test USDC",
+          "detail": "Sepolia mock USDC faucet",
+          "tx": "0xce43719badbb473eaf1a9c93775e855c935d74797671eebb166bf5f6dd486035",
+          "at": "2026-12-18T01:59:24.000Z",
+          "block": 12359844,
+          "effect": {
+            "usdc": "150000000"
+          }
+        },
+        {
+          "id": "shield",
+          "kind": "shield",
+          "label": "Shield",
+          "title": "Shield 150 USDC → cUSDC",
+          "detail": "Approve USDC then wrap into confidential cUSDC",
+          "tx": "0xa8d1f36ec13309720c75edd719002f9405421cb3236251c4466979eaee9c3ab5",
+          "at": "2026-12-18T02:00:12.000Z",
+          "block": 12359848,
+          "extra": [
+            {
+              "label": "Approve USDC",
+              "hash": "0xd874ba03ed45332184e0b22c6e3d5a7926741e6aea71f97966c7a450c5233bac",
+              "at": "2026-12-18T02:00:00.000Z"
+            }
+          ],
+          "effect": {
+            "usdc": "-150000000",
+            "cUsdc": "150000000"
+          }
+        },
+        {
+          "id": "deposit",
+          "kind": "deposit",
+          "label": "Deposit",
+          "title": "Deposit into Steakhouse Confidential Prime",
+          "detail": "Encrypted four-vault join · batch #2365",
+          "tx": "0x64035a3c8e6190f0bc4cbb8e5814741f37ed1b7147edd13511e63c1d5e25a544",
+          "at": "2026-12-18T02:00:36.000Z",
+          "block": 12359850,
+          "effect": {
+            "cUsdc": "-150000000"
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch deposit batch #2365",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0xf87876aa4c86c8ccfb0847b344e5ae8f0d4cb48656a3cf05d4c4c7e7fa81bd9a",
+          "at": "2026-12-18T02:23:36.000Z",
+          "block": 12359955
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize deposit batch #2365",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0x91f563e0ee13605d873e40cf334d4bb38cd73327dd9efef9a9be064ea6fe9fcd",
+          "at": "2026-12-18T02:25:00.000Z",
+          "block": 12359962
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 150 prime shares",
+          "detail": "Steakhouse Confidential Prime USDC shares",
+          "tx": "0x1fd01c2ad237ebd485b3636616286359bf11f687bb0568870e3270c79a609044",
+          "at": "2026-12-18T02:25:36.000Z",
+          "block": 12359964,
+          "effect": {
+            "shares": {
+              "prime": "150000000"
+            }
+          }
+        },
+        {
+          "id": "redeem",
+          "kind": "redeem",
+          "label": "Redeem",
+          "title": "Redeem 150 prime shares (move out)",
+          "detail": "Confidential withdrawal join · batch #2364",
+          "tx": "0xe2635b34c19d65588f28856cc4a2daff8f39713ff483d783bfab2bb8e9a8d39d",
+          "at": "2026-12-18T02:27:48.000Z",
+          "block": 12359972,
+          "effect": {
+            "shares": {
+              "prime": "-150000000"
+            }
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch withdrawal batch #2364",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0x5f698b5e65740f72a6332d047b8078313adb4b9a51870430bc4af726e1684059",
+          "at": "2026-12-18T03:23:24.000Z",
+          "block": 12360238
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize withdrawal batch #2364",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0xdd3c2efc969296eca1be4b22adbf8632b7ff7246d1285e1c20c51741117b9da1",
+          "at": "2026-12-18T03:25:00.000Z",
+          "block": 12360246
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 150 cUSDC",
+          "detail": "Kept confidential — no unshield",
+          "tx": "0x9225d3fb2a031f0e5a91168ad0728a75355b2e42a86f1769fe3a3e1b0ddfd196",
+          "at": "2026-12-18T03:25:36.000Z",
+          "block": 12360249,
+          "effect": {
+            "cUsdc": "150000000"
+          }
+        },
+        {
+          "id": "deposit_move",
+          "kind": "move_in",
+          "label": "Move deposit",
+          "title": "Deposit 150 cUSDC into RockawayX RWA Strategy",
+          "detail": "Move step 2 · private vault-to-vault deposit · batch #2371",
+          "tx": "0x071c1a2f824db46abdb9f1e03abbf7e1f4fa8f880dd018ef5911dc213d2a0761",
+          "at": "2026-12-18T03:26:36.000Z",
+          "block": 12360254,
+          "effect": {
+            "cUsdc": "-150000000"
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch move-in batch #2371",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0x69d8a4cb7dba3b1aefaef2c07088e9d6971a191bf9dd98ded096eac9b3e31a9e",
+          "at": "2026-12-18T04:21:12.000Z",
+          "block": 12360507
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize move-in batch #2371",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0x990234571e3ab08f48ac7574da0dbde9e447afdf629a9aa77d0f2cc3b8d1f117",
+          "at": "2026-12-18T04:23:12.000Z",
+          "block": 12360516
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 150 rwa shares",
+          "detail": "RockawayX RWA Strategy shares",
+          "tx": "0xe51aa1bc9fe2adf2ac4c8de11c8b2665d690e4458c6714112818865bc099b263",
+          "at": "2026-12-18T04:23:24.000Z",
+          "block": 12360517,
+          "effect": {
+            "shares": {
+              "rwa": "150000000"
+            }
+          }
+        },
+        {
+          "id": "redeem",
+          "kind": "redeem",
+          "label": "Redeem",
+          "title": "Redeem 150 rwa shares",
+          "detail": "Final withdrawal join · batch #2370",
+          "tx": "0x1d57a319e3552a37e09e67881e7df0a225cdacb5f6c5489abc6e356e2703a2f6",
+          "at": "2026-12-18T04:23:48.000Z",
+          "block": 12360519,
+          "effect": {
+            "shares": {
+              "rwa": "-150000000"
+            }
+          }
+        },
+        {
+          "id": "dispatch",
+          "kind": "dispatch",
+          "label": "Dispatch",
+          "title": "Dispatch withdrawal batch #2370",
+          "detail": "Batch reached its 58 minute minimum age",
+          "tx": "0x98db8e7632032aa48e160919c51da4e7c15c110f6960344f26f06f09f369fe70",
+          "at": "2026-12-18T04:24:00.000Z",
+          "block": 12360520
+        },
+        {
+          "id": "finalize",
+          "kind": "finalize",
+          "label": "Finalize",
+          "title": "Finalize withdrawal batch #2370",
+          "detail": "Keeper settles the batch at one exchange rate",
+          "tx": "0x8f527cf09930f5865187706f5a86f270237a911d32ae05eba3d769626acf8718",
+          "at": "2026-12-18T04:25:00.000Z",
+          "block": 12360525
+        },
+        {
+          "id": "claim",
+          "kind": "claim",
+          "label": "Claim",
+          "title": "Claim 150 cUSDC",
+          "detail": "Confidential proceeds returned to wallet",
+          "tx": "0x1302055b5ccc61d498fe0a1759811cf851b0a51f392c86231c0c966688110a82",
+          "at": "2026-12-18T04:25:12.000Z",
+          "block": 12360526,
+          "effect": {
+            "cUsdc": "150000000"
+          }
+        },
+        {
+          "id": "unwrap",
+          "kind": "unshield",
+          "label": "Unshield",
+          "title": "Request unshield of 150 cUSDC",
+          "detail": "unwrap() starts public decryption",
+          "tx": "0x4298a1373508c973455ae842cf86efb5f681f76a4512994abae1d65d2f0ccba3",
+          "at": "2026-12-18T04:25:36.000Z",
+          "block": 12360528,
+          "effect": {
+            "cUsdc": "-150000000"
+          }
+        },
+        {
+          "id": "finalize_unwrap",
+          "kind": "finalize_unwrap",
+          "label": "Finalize unshield",
+          "title": "Finalize unshield → 150 USDC",
+          "detail": "Public USDC returned to wallet",
+          "tx": "0x077849abcebd304a96c4057316ca544c2eeebfebafbe885451c0a9fdec222518",
+          "at": "2026-12-18T04:25:48.000Z",
+          "block": 12360529,
+          "effect": {
+            "usdc": "150000000"
+          }
+        }
+      ]
+    }
+  }
+};
+
+
+/* ==========================================================================
    Small utilities
    ========================================================================== */
 
@@ -356,6 +817,7 @@ const state = {
   modal: null,
   moveForm: { fromVaultId: "hy", toVaultId: "prime", amount: "" },
   tour: null,
+  replay: null,
   elapsedTimer: null,
   workingStartedAt: null,
   tourPositionTimer: null,
@@ -477,6 +939,391 @@ function saveDemo() {
 function resetDemoState() {
   demoCache = createDemoSeed();
   saveDemo();
+}
+
+/* ==========================================================================
+   Real Sepolia run replay (compressed simulated real-time)
+   ========================================================================== */
+
+const REPLAY_SPEED = 120; // 1 real second = 120 simulated seconds (2 minutes)
+const REPLAY_MIN_GAP_MS = 620;
+const REPLAY_START_DELAY_MS = 500;
+
+function buildReplayTimeline() {
+  const events = [];
+  for (const sid of ["A", "B"]) {
+    const scenario = REAL_RUN.scenarios[sid];
+    scenario.steps.forEach((step, idx) => {
+      step._key = `${sid}-${idx}`;
+      step._scenario = sid;
+      step._atMs = Date.parse(step.at);
+      events.push(step);
+    });
+  }
+  events.sort((a, b) => a._atMs - b._atMs || (a._scenario === "A" ? -1 : 1));
+  const startMs = Date.parse(REAL_RUN.startedAt);
+  let prev = -REPLAY_MIN_GAP_MS;
+  events.forEach((ev, index) => {
+    ev._index = index;
+    const raw = Math.max(0, (ev._atMs - startMs) / REPLAY_SPEED);
+    const scheduled = Math.max(raw, prev + REPLAY_MIN_GAP_MS);
+    ev._offset = Math.round(scheduled + REPLAY_START_DELAY_MS);
+    prev = scheduled;
+  });
+  return events;
+}
+
+const REAL_RUN_TIMELINE = buildReplayTimeline();
+const REAL_RUN_START_MS = Date.parse(REAL_RUN.startedAt);
+const REAL_RUN_END_MS = Date.parse(REAL_RUN.completedAt);
+const REAL_RUN_TOTAL_MS = REAL_RUN_TIMELINE.length
+  ? REAL_RUN_TIMELINE[REAL_RUN_TIMELINE.length - 1]._offset
+  : 0;
+
+function freshReplayState() {
+  return {
+    active: false,
+    playing: false,
+    complete: false,
+    startedAt: 0,
+    baseElapsed: 0,
+    elapsed: 0,
+    eventCount: -1,
+    timer: null,
+    balances: {
+      usdc: 0n,
+      cUsdc: 0n,
+      shares: { hy: 0n, prime: 0n, rwa: 0n, yield: 0n },
+    },
+  };
+}
+
+function applyReplayEffect(balances, effect) {
+  if (!effect) return;
+  if (effect.usdc) balances.usdc += BigInt(effect.usdc);
+  if (effect.cUsdc) balances.cUsdc += BigInt(effect.cUsdc);
+  if (effect.shares) {
+    for (const [vaultId, delta] of Object.entries(effect.shares)) {
+      balances.shares[vaultId] = (balances.shares[vaultId] || 0n) + BigInt(delta);
+    }
+  }
+}
+
+function stopReplayTimer() {
+  if (state.replay?.timer) {
+    clearInterval(state.replay.timer);
+    state.replay.timer = null;
+  }
+}
+
+function startReplayTimer() {
+  stopReplayTimer();
+  if (!state.replay) return;
+  state.replay.timer = setInterval(replayTick, 100);
+}
+
+function startReplay({ autoplay = true } = {}) {
+  stopReplayTimer();
+  const r = freshReplayState();
+  r.active = true;
+  r.playing = autoplay;
+  r.startedAt = performance.now();
+  state.replay = r;
+  renderRealRun();
+  updateRealRunUI(true);
+  if (autoplay) startReplayTimer();
+}
+
+function stopReplay() {
+  stopReplayTimer();
+  if (state.replay) {
+    state.replay.playing = false;
+    state.replay.active = false;
+  }
+}
+
+function pauseReplay() {
+  const r = state.replay;
+  if (!r || !r.active || !r.playing) return;
+  r.baseElapsed += performance.now() - r.startedAt;
+  r.elapsed = r.baseElapsed;
+  r.playing = false;
+  stopReplayTimer();
+  updateRealRunUI(true);
+}
+
+function resumeReplay() {
+  const r = state.replay;
+  if (!r || !r.active) return;
+  if (r.complete) {
+    startReplay();
+    return;
+  }
+  r.playing = true;
+  r.startedAt = performance.now();
+  startReplayTimer();
+  updateRealRunUI(true);
+}
+
+function toggleReplay() {
+  if (!state.replay) return;
+  if (state.replay.playing) pauseReplay();
+  else resumeReplay();
+}
+
+function finishReplay() {
+  const r = state.replay;
+  if (!r || !r.active) return;
+  stopReplayTimer();
+  while (r.eventCount + 1 < REAL_RUN_TIMELINE.length) {
+    r.eventCount += 1;
+    applyReplayEffect(r.balances, REAL_RUN_TIMELINE[r.eventCount].effect);
+  }
+  r.baseElapsed = REAL_RUN_TOTAL_MS;
+  r.elapsed = REAL_RUN_TOTAL_MS;
+  r.playing = false;
+  r.complete = true;
+  updateRealRunUI(true);
+}
+
+function replayTick() {
+  const r = state.replay;
+  if (!r || !r.active || !r.playing) return;
+  const elapsed = r.baseElapsed + (performance.now() - r.startedAt);
+  r.elapsed = elapsed;
+  let changed = false;
+  while (
+    r.eventCount + 1 < REAL_RUN_TIMELINE.length &&
+    REAL_RUN_TIMELINE[r.eventCount + 1]._offset <= elapsed
+  ) {
+    r.eventCount += 1;
+    applyReplayEffect(r.balances, REAL_RUN_TIMELINE[r.eventCount].effect);
+    changed = true;
+  }
+  if (r.eventCount >= REAL_RUN_TIMELINE.length - 1) {
+    r.playing = false;
+    r.complete = true;
+    r.elapsed = REAL_RUN_TOTAL_MS;
+    stopReplayTimer();
+    updateRealRunUI(true);
+    return;
+  }
+  updateRealRunUI(changed);
+}
+
+function replayClock(ms) {
+  return `${new Date(ms).toISOString().slice(11, 16)} UTC`;
+}
+
+function replaySimMs(r) {
+  const elapsed = Math.max(0, r.elapsed || 0);
+  const timeline = REAL_RUN_TIMELINE;
+  if (!timeline.length) return REAL_RUN_START_MS;
+  for (let i = 0; i < timeline.length; i++) {
+    const ev = timeline[i];
+    if (elapsed > ev._offset) continue;
+    const prevAt = i === 0 ? REAL_RUN_START_MS : timeline[i - 1]._atMs;
+    const prevOffset = i === 0 ? 0 : timeline[i - 1]._offset;
+    const span = ev._offset - prevOffset;
+    if (span <= 0) return ev._atMs;
+    const ratio = (elapsed - prevOffset) / span;
+    return prevAt + ratio * (ev._atMs - prevAt);
+  }
+  return REAL_RUN_END_MS;
+}
+
+function replayTxLink(hash, label) {
+  return `<a class="real-tx-link" href="${escapeHtml(txUrl(hash))}" target="_blank" rel="noreferrer" title="${escapeHtml(hash)}">${icon("external")}<span class="real-tx-label">${escapeHtml(label)}</span><span class="real-tx-hash">${escapeHtml(shortHash(hash))}</span></a>`;
+}
+
+function replayLedgerChip(label, value, unit) {
+  return `<div class="real-ledger-chip">
+    <span class="real-ledger-name">${escapeHtml(label)}</span>
+    <span class="real-ledger-value">${escapeHtml(formatTokenAmount(value, 6, 2))} <small>${escapeHtml(unit)}</small></span>
+  </div>`;
+}
+
+function renderRealRun() {
+  const slot = $("#real-run-slot");
+  if (!slot) return;
+  if (!state.demo || !state.replay) {
+    slot.innerHTML = "";
+    slot.classList.add("hidden");
+    return;
+  }
+  slot.classList.remove("hidden");
+  const scenariosHtml = ["A", "B"]
+    .map((sid) => {
+      const sc = REAL_RUN.scenarios[sid];
+      const fromV = VAULT_MAP[sc.vaultId];
+      const toV = sc.toVaultId ? VAULT_MAP[sc.toVaultId] : null;
+      const stepsHtml = sc.steps
+        .map((step) => {
+          const extraLinks = (step.extra || [])
+            .map((e) => replayTxLink(e.hash, e.label))
+            .join("");
+          return `
+            <li class="real-step" data-replay-step="${escapeHtml(step._key)}">
+              <span class="real-step-marker" data-replay-marker data-state="upcoming">${icon("clock")}</span>
+              <div class="real-step-body">
+                <div class="real-step-head">
+                  <span class="real-step-kind kind-${escapeHtml(step.kind)}">${escapeHtml(step.label)}</span>
+                  <span class="real-step-title">${escapeHtml(step.title)}</span>
+                  <span class="real-step-time" title="${escapeHtml(step.at)}">${escapeHtml(replayClock(step._atMs))}</span>
+                </div>
+                <div class="real-step-detail">${escapeHtml(step.detail)}</div>
+                <div class="real-step-links">
+                  ${replayTxLink(step.tx, "View tx")}
+                  ${extraLinks}
+                </div>
+              </div>
+            </li>`;
+        })
+        .join("");
+      return `
+        <article class="real-scenario" data-replay-scenario="${sid}">
+          <div class="real-scenario-head">
+            <div>
+              <div class="section-kicker">Scenario ${sid} · ${sid === "A" ? "deposit & withdraw" : "deposit, move & withdraw"}</div>
+              <h3>${escapeHtml(sc.title)}</h3>
+              <p>${escapeHtml(sc.subtitle)}</p>
+            </div>
+            <span class="pill pill-private real-scenario-tag">${icon("layers")} ${escapeHtml(fromV?.shortName || sc.vaultId)}${toV ? ` → ${escapeHtml(toV.shortName)}` : ""}</span>
+          </div>
+          <ol class="real-run-steps" data-replay-steps="${sid}">
+            ${stepsHtml}
+          </ol>
+        </article>`;
+    })
+    .join("");
+
+  slot.innerHTML = `
+    <section class="real-run" aria-labelledby="real-run-title" data-replay-root>
+      <div class="real-run-card">
+        <div class="real-run-head">
+          <div class="real-run-head-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span> REAL SEPOLIA RUN · DEMO REPLAY</div>
+            <h2 id="real-run-title">Two real scenarios, replayed as if live</h2>
+            <p>Executed on Ethereum Sepolia with wallet <a class="inline-link" href="${escapeHtml(`${EXPLORER}/address/${REAL_RUN.wallet}`)}" target="_blank" rel="noreferrer">${escapeHtml(shortAddr(REAL_RUN.wallet))} ${icon("external")}</a>. The demo replays the actual run in compressed time (1s ≈ 2 simulated minutes), and every step opens the real transaction of the same type on Sepolia.</p>
+          </div>
+          <div class="real-run-controls">
+            <div class="real-run-status-row">
+              <span class="pill pill-info" data-replay-status>${icon("play")} Starting</span>
+              <span class="real-run-clock" data-replay-clock>Sim clock --:-- UTC</span>
+            </div>
+            <div class="real-run-buttons">
+              <button class="btn btn-primary btn-sm" type="button" data-action="replay-toggle" data-replay-toggle>${icon("pause")} Pause</button>
+              <button class="btn btn-outline btn-sm" type="button" data-action="replay-restart">${icon("refresh")} Restart</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-action="replay-finish" data-replay-finish>${icon("arrow-right")} Skip to end</button>
+            </div>
+            <div class="real-run-progress" aria-hidden="true"><span data-replay-progress></span></div>
+            <div class="real-run-next" data-replay-next>Preparing replay…</div>
+          </div>
+        </div>
+        <div class="real-run-ledger" data-replay-ledger></div>
+        <div class="real-run-scenarios">${scenariosHtml}</div>
+      </div>
+    </section>`;
+  updateRealRunUI(true);
+}
+
+function updateRealRunUI(changed = false) {
+  const root = document.querySelector("[data-replay-root]");
+  const r = state.replay;
+  if (!root || !r) return;
+
+  const done = new Set();
+  for (let i = 0; i <= r.eventCount; i++) done.add(REAL_RUN_TIMELINE[i]._key);
+  const activeKey =
+    r.complete || r.eventCount < 0 ? null : REAL_RUN_TIMELINE[r.eventCount]._key;
+
+  root.querySelectorAll("[data-replay-step]").forEach((el) => {
+    const key = el.dataset.replayStep;
+    const isDone = done.has(key);
+    const isActive = key === activeKey;
+    el.classList.toggle("is-done", isDone);
+    el.classList.toggle("is-active", isActive);
+    el.classList.toggle("is-upcoming", !isDone && !isActive);
+    const marker = el.querySelector("[data-replay-marker]");
+    if (marker) {
+      const st = isDone ? "done" : isActive ? "active" : "upcoming";
+      if (marker.dataset.state !== st) {
+        marker.dataset.state = st;
+        marker.innerHTML = isDone ? icon("check") : isActive ? icon("zap") : icon("clock");
+      }
+    }
+  });
+
+  const status = root.querySelector("[data-replay-status]");
+  if (status) {
+    status.className = `pill ${r.complete ? "pill-success" : r.playing ? "pill-info" : "pill-pending"}`;
+    status.innerHTML = r.complete
+      ? `${icon("check")} Replay complete`
+      : r.playing
+        ? `${icon("play")} Replaying`
+        : `${icon("pause")} Paused`;
+  }
+  const toggle = root.querySelector("[data-replay-toggle]");
+  if (toggle) {
+    toggle.innerHTML = r.complete
+      ? `${icon("play")} Replay again`
+      : r.playing
+        ? `${icon("pause")} Pause`
+        : `${icon("play")} Resume`;
+  }
+  const finishBtn = root.querySelector("[data-replay-finish]");
+  if (finishBtn) finishBtn.disabled = r.complete;
+
+  const simMs = replaySimMs(r);
+  const clock = root.querySelector("[data-replay-clock]");
+  if (clock) clock.textContent = `Sim clock ${replayClock(simMs)}`;
+  const progress = root.querySelector("[data-replay-progress]");
+  const pct = REAL_RUN_TOTAL_MS > 0 ? Math.min(100, Math.max(0, (r.elapsed / REAL_RUN_TOTAL_MS) * 100)) : 0;
+  if (progress) progress.style.width = `${pct.toFixed(2)}%`;
+
+  const nextEl = root.querySelector("[data-replay-next]");
+  if (nextEl) {
+    if (r.complete) {
+      nextEl.innerHTML = `${icon("check")} Run complete — both scenarios returned <strong>250 USDC</strong> to the public wallet.`;
+    } else if (r.eventCount < 0) {
+      nextEl.textContent = "Starting replay of the real Sepolia run…";
+    } else {
+      const nextEv = REAL_RUN_TIMELINE[r.eventCount + 1];
+      if (nextEv) {
+        const mins = Math.max(0, Math.round((nextEv._atMs - simMs) / 60000));
+        const waitText = mins >= 1 ? `in ~${mins}m simulated` : "next";
+        nextEl.innerHTML = `Next: <strong>${escapeHtml(nextEv.title)}</strong> · ${waitText}`;
+      } else {
+        nextEl.textContent = "Finalizing replay…";
+      }
+    }
+  }
+
+  const ledger = root.querySelector("[data-replay-ledger]");
+  if (ledger && (changed || !ledger.dataset.ready)) {
+    ledger.dataset.ready = "1";
+    ledger.innerHTML = `
+      <div class="real-ledger-label">${icon("wallet")} Simulated replay ledger <span>· starts at 0, mirrors the real wallet</span></div>
+      <div class="real-ledger-items">
+        ${replayLedgerChip("Public USDC", r.balances.usdc, "USDC")}
+        ${replayLedgerChip("Confidential cUSDC", r.balances.cUsdc, "cUSDC")}
+        ${replayLedgerChip("Steakhouse High Yield", r.balances.shares.hy, "hy shares")}
+        ${replayLedgerChip("Steakhouse Prime", r.balances.shares.prime, "prime shares")}
+        ${replayLedgerChip("RockawayX RWA", r.balances.shares.rwa, "rwa shares")}
+      </div>`;
+  }
+
+  if (changed) {
+    root.querySelectorAll(".real-run-steps").forEach((list) => {
+      const activeEl = list.querySelector(".real-step.is-active");
+      if (!activeEl) return;
+      const listRect = list.getBoundingClientRect();
+      const activeRect = activeEl.getBoundingClientRect();
+      const target =
+        list.scrollTop + (activeRect.top - listRect.top) - list.clientHeight / 2 + activeEl.offsetHeight / 2;
+      list.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+    });
+  }
 }
 
 function demoPortfolioView() {
@@ -2620,7 +3467,7 @@ function renderDemoBanner() {
     <div class="demo-banner" role="status">
       <div class="demo-banner-inner">
         <span class="demo-pill">DEMO MODE</span>
-        <span class="demo-banner-text">Exploring with a simulated wallet and simulated batches — no signatures, no real transactions.</span>
+        <span class="demo-banner-text">Exploring with a simulated wallet — sandbox batches plus a replay of two real Sepolia scenarios, with every step linked to its real transaction. No signatures needed.</span>
         <div class="demo-banner-actions">
           <button class="demo-banner-btn" type="button" data-action="start-demo-tour">Guided tour</button>
           <button class="demo-banner-btn" type="button" data-action="reset-demo">Reset demo</button>
@@ -3438,11 +4285,14 @@ function enterDemo() {
   state.metaError = null;
   renderModal();
   renderAll();
+  startReplay();
   toast("Demo mode enabled. Explore every flow with simulated funds and batches.", "info");
 }
 
 function exitDemo() {
   if (state.tour) exitTour();
+  stopReplay();
+  state.replay = null;
   state.demo = false;
   state.wallet.address = null;
   state.wallet.chainId = null;
@@ -3455,6 +4305,7 @@ function exitDemo() {
   state.moveForm.error = null;
   renderModal();
   renderAll();
+  renderRealRun();
   toast("Demo mode off. Connect a wallet to transact on Sepolia.", "info");
 }
 
@@ -3472,7 +4323,8 @@ function resetDemo() {
   state.moveForm.error = null;
   renderModal();
   renderAll();
-  toast("Demo state reset to the initial simulated portfolio.", "info");
+  startReplay();
+  toast("Demo state reset — real Sepolia replay restarted from the first transaction.", "info");
 }
 
 function depositEstimateText(vaultId, rawAmount) {
@@ -3640,7 +4492,7 @@ const TOUR_STEPS = [
     view: "vaults",
     title: "Welcome to CipherYield",
     body:
-      "This guided demo walks through a yield aggregator built on Zama Confidential Vaults. You're using a <strong>simulated wallet</strong> — every click is safe and nothing touches the blockchain.",
+      "This guided demo walks through a yield aggregator built on Zama Confidential Vaults. You're using a <strong>simulated wallet</strong> — every click is safe and nothing touches the blockchain. At the top, a replay of two real Sepolia runs links every step to its actual transaction.",
   },
   {
     id: "wallet",
@@ -3714,7 +4566,7 @@ const TOUR_STEPS = [
     view: "activity",
     title: "You're ready to explore",
     body:
-      "That's the full confidential yield loop: shield, deposit, earn, move and withdraw privately. The demo banner lets you reset the simulated portfolio or restart this tour at any time.",
+      "That's the full confidential yield loop: shield, deposit, earn, move and withdraw privately. The real Sepolia replay at the top links every step to an actual transaction of the same type, and the demo banner lets you reset the simulated portfolio or restart this tour at any time.",
   },
 ];
 
@@ -4070,6 +4922,15 @@ async function handleActionClick(el) {
       break;
     case "reset-demo":
       resetDemo();
+      break;
+    case "replay-toggle":
+      toggleReplay();
+      break;
+    case "replay-restart":
+      startReplay();
+      break;
+    case "replay-finish":
+      finishReplay();
       break;
     default:
       break;
